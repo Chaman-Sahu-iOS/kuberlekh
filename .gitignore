@@ -1,0 +1,35 @@
+# Build
+.gradle/
+build/
+*/build/
+.kotlin/
+local.properties
+*.iml
+.idea/
+.DS_Store
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Xcode
+iosApp/*.xcodeproj/
+xcuserdata/
+DerivedData/
+*.xcworkspace/xcuserdata/
+
+# SECURITY: real messages and secrets never go into Git
+corpus/raw/*
+!corpus/raw/.gitkeep
+*.keystore
+*.jks
+*.p12
+*.mobileprovision
+.env
+.env.*
+secrets/
+google-services.json
+GoogleService-Info.plist
+
+# Python
+__pycache__/
+*.pyc

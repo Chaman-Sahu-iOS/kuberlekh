@@ -1,0 +1,77 @@
+# Guptlekh: progress log
+
+**Read this first when resuming in a new chat.** It says what is done, what is in progress and exactly where to start.
+Update it at the end of every working session (newest entry on top of the log).
+
+- App: **Guptlekh: Auto Expense Tracker**, tagline *Apna hisaab, apne paas*
+- Repo: `~/Personal/Git/guptlekh` → GitHub `Chaman-Sahu-iOS/guptlekh` (keep **private**)
+- Bundle / application id: `com.chamansahu.guptlekh`
+- Plan doc (product + technical plan): https://claude.ai/artifact/XE87GbJaZ7rNeK9ruy6GnQ
+- Visual blueprint (screens, flows, data flow, security): https://claude.ai/artifact/PhTDtfkLN62K6aKwxKiicN
+- Security rules: `docs/SECURITY.md` · Decisions: `docs/DECISIONS.md`
+
+## Where we are
+
+**Phase 0 (foundations), week 1.** Core engine, templates, tools and the Android shell exist. Waiting on real SMS data to verify templates.
+
+| Area | Status |
+| --- | --- |
+| Shared KMP core (filter, parser, matcher, categorizer, modes, masking, insights, demo data) | Done, 46 tests passing |
+| Parser templates (`parser-templates/v1/templates.json`) | 11 starter templates, all **unverified** (synthetic samples only) |
+| Corpus tools (`tools/mask_corpus.py`, `validate_templates.py`, `gen_bundled_templates.py`) | Done; mask reads `.xml`, `.adb.txt`, `.txt` |
+| Android app shell (tabs, Home, Activity + To review, Insights v1, Split + Add placeholders) | Built on Chaman's Mac, running on emulator |
+| iOS app | Starter only (`iosApp/project.yml` + SwiftUI demo screen); not built yet |
+| Encrypted storage (SQLDelight + SQLCipher) | Not started (week-1 spike) |
+| Real capture (SMS receiver, notification listener, Shortcuts) | Not started (Phase 1) |
+| Backend / sync / split | Not started (Phase 2) |
+
+## Next steps (in order)
+
+1. **Chaman:** commit and push branch `setup/core-scaffold`, open a PR to `main`.
+2. **Chaman:** export bank SMS with ADB into `corpus/raw/` (command below); send the bank / card / UPI app list per family member.
+3. **Claude:** run `tools/mask_corpus.py` on the Mac copy, delete raw files, run `validate_templates.py`, write templates for unmatched senders, mark verified ones `"verified": true`. Target Gate 1: ≥95% of 500+ real messages.
+4. **Claude:** Add screen: keypad quick add + voice capture (blueprint S7, S8).
+5. **Claude:** 2-day storage spike: SQLDelight + SQLCipher on Android and iOS (fallback: iOS Data Protection).
+6. Then Phase 1 capture: Android SMS receiver + 6-month backfill, NotificationListenerService, access-mode onboarding (S2).
+
+## Open items / blockers
+
+- Git identity is not configured in Claude's sandbox, so Claude stages but Chaman commits from his Mac.
+- AGP/Kotlin versions pinned to mid-2025 (`gradle/libs.versions.toml`); Android Studio may suggest upgrades. Upgrade together, then re-run tests.
+- App Store name reservation needs the paid Apple Developer Program (₹8,700/yr); deferred to iOS phase (~week 9). Domains guptlekh.in / .app / .com were free on 15 Dec 2026; consider buying. IP India trademark search still to do (needs OTP login).
+
+## How to resume
+
+```bash
+cd ~/Personal/Git/guptlekh
+git status && git log --oneline -5
+./gradlew :shared:jvmTest                 # core tests
+./gradlew :androidApp:installDebug        # app on emulator / phone
+python3 tools/validate_templates.py       # templates vs synthetic samples
+
+# SMS export (USB debugging on, phone connected)
+adb shell "content query --uri content://sms/inbox --projection address:date:body --where \"address LIKE '__-%'\"" > corpus/raw/<name>-android.adb.txt
+python3 tools/mask_corpus.py && python3 tools/validate_templates.py corpus/masked/messages.jsonl
+```
+
+Working rules: security at every step (`docs/SECURITY.md`); no permission before its feature; all money logic in `shared/` (never in UI code); amounts are integer paise; templates are JSON data, regenerate the Kotlin copy with `tools/gen_bundled_templates.py` after edits.
+
+## Log (newest first)
+
+### 16 Dec 2026
+- Android Studio + JDK 21 (Temurin) + ADB set up on Chaman's Mac; Android app builds and runs.
+- `mask_corpus.py` extended to read ADB output and hand-copied `.txt`; dates stay readable after masking.
+- Added this progress log (`docs/PROGRESS.md`) and `CLAUDE.md`; same log saved in the Claude project.
+
+### 15 Dec 2026
+- Repo scaffold on branch `setup/core-scaffold`: KMP core, Android + iOS starters, templates, tools, docs.
+- Core: AlertFilter (DLT headers only, OTP/promo drop), AlertParser (JSON templates, numbered groups), DuplicateMatcher (reference / account / cross-source merge), Categorizer, CaptureMode (access-adaptive), Masker, ExpenseEngine (+ review actions), Insights + CalendarMath (IST-safe), DemoData.
+- Android: theme, tab bar (Home · Activity · + · Split · Insights), Home (total, vs last month, daily bars, review banner, top categories, recent), Activity with pinned To review (confirm / teach category / merge duplicate), Insights v1, placeholders. FLAG_SECURE, backups disabled, no permissions.
+- 46 core tests passing (compiled with Kotlin 2.0.21 locally); Android code first compiled on Chaman's Mac.
+
+### 14 Dec 2026
+- Name chosen: Guptlekh (Play Store: no results; domains free). Earlier candidate KuberDhan kept as a backup.
+- Plan updated: split with friends in Phase 2, access-adaptive modes, security controls per step, iOS 17 minimum with iOS 27 notification triggers via OS check.
+
+### Nov 2026
+- Plan doc and visual blueprint created; stack decided (native UI + Kotlin Multiplatform core, on-device first, Supabase sync).

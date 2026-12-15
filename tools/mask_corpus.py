@@ -1,0 +1,114 @@
+#!/usr/bin/env python3
+"""Turn raw SMS exports into a masked test corpus.
+
+Input : corpus/raw/ in any of these formats
+  *.xml       SMS Backup & Restore export
+  *.adb.txt   output of: adb shell "content query --uri content://sms/inbox --projection address:date:body ..."
+  *.txt       hand-copied messages, one per line:  SENDER | message text
+Output: corpus/masked/messages.jsonl  (one money message per line, personal details masked)
+
+SECURITY:
+- corpus/raw/ is git-ignored; never commit it. Delete raw files once masked.
+- Only messages from bank/merchant headers (e.g. VM-HDFCBK) are kept; chats from phone numbers are dropped.
+- OTPs and promotions are dropped. Account/card/reference/phone numbers are replaced with
+  random digits of the same length (consistently per value), UPI IDs and emails get pseudonyms,
+  and balances are replaced. Amounts and merchant names are kept because templates need them,
+  so keep the repo private.
+"""
+import glob, hashlib, json, pathlib, random, re, sys
+import xml.etree.ElementTree as ET
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+RAW = ROOT / "corpus/raw"
+OUT = ROOT / "corpus/masked/messages.jsonl"
+
+HEADER = re.compile(r"^[A-Z]{2}-[A-Z0-9]{3,9}(-[A-Z])?$", re.I)
+OTP = re.compile(r"\b(otp|one[\s-]?time\s+pass(word|code)|verification\s+code|passcode)\b", re.I)
+MONEY_VERB = re.compile(r"\b(spent|debited|credited|sent|paid|withdrawn|received|refund(ed)?|trf|transferred|purchase|payment of)\b", re.I)
+PROMO = re.compile(r"\b(pre[\s-]?approved|apply now|offer|win|loan of|limit (increase|enhance)|t&c|click here|upgrade now|exclusive)\b", re.I)
+CURRENCY_BEFORE = re.compile(r"(rs\.?|inr|₹)\s*$", re.I)
+
+SALT = random.SystemRandom().getrandbits(64).to_bytes(8, "big")  # new salt per run: pseudonyms can't be reversed
+
+def pseudo_digits(value: str) -> str:
+    h = hashlib.sha256(SALT + value.encode()).hexdigest()
+    digits = "".join(str(int(c, 16) % 10) for c in h)
+    return digits[: len(value)]
+
+def mask(text: str) -> str:
+    text = re.sub(r"([A-Za-z0-9._%+-]+)@([A-Za-z0-9.-]+)",
+                  lambda m: f"user{pseudo_digits(m.group(1))[:4]}@{m.group(2)}", text)
+    text = re.sub(r"((?:avl|avbl|available)\.?\s*(?:bal(?:ance)?|limit|lmt|credit limit)[^0-9]{0,12})(\d[\d,]*(?:\.\d+)?)",
+                  lambda m: m.group(1) + re.sub(r"\d", "9", m.group(2)), text, flags=re.I)
+    def digits(m):
+        before = text_ref[0][max(0, m.start() - 5):m.start()]
+        if CURRENCY_BEFORE.search(before):
+            return m.group(0)  # keep transaction amounts
+        return pseudo_digits(m.group(0))
+    text_ref = [text]
+    text = re.sub(r"(?<![\d,./-])\d{4,}(?![\d,/-])", digits, text)
+    return text
+
+def keep(sender: str, body: str):
+    if not HEADER.match(sender.strip()): return "chat_or_unknown_sender"
+    if OTP.search(body): return "otp"
+    if not MONEY_VERB.search(body): return "not_money"
+    if PROMO.search(body) and not re.search(r"(rs\.?|inr|₹)\s?\d", body, re.I): return "promo"
+    return None
+
+def read_xml(path):
+    for sms in ET.parse(path).getroot().iter("sms"):
+        if sms.get("type") not in (None, "1"):  # 1 = received
+            continue
+        yield sms.get("address", ""), sms.get("body", ""), int(sms.get("date", "0") or 0)
+
+ROW = re.compile(r"^Row:\s*\d+\s+address=(.*?),\s*date=(\d+),\s*body=(.*)$")
+
+def read_adb(path):
+    current = None
+    for line in pathlib.Path(path).read_text(encoding="utf-8", errors="replace").splitlines():
+        m = ROW.match(line)
+        if m:
+            if current: yield current
+            current = [m.group(1).strip(), m.group(3), int(m.group(2))]
+        elif current is not None:
+            current[1] += "\n" + line  # message body continued on the next line
+    if current: yield current
+
+def read_txt(path):
+    for line in pathlib.Path(path).read_text(encoding="utf-8", errors="replace").splitlines():
+        if "|" not in line: continue
+        sender, body = line.split("|", 1)
+        yield sender.strip(), body.strip(), 0
+
+def read_any(path):
+    p = str(path)
+    if p.endswith(".xml"): return read_xml(p)
+    if p.endswith(".adb.txt"): return read_adb(p)
+    if p.endswith(".txt"): return read_txt(p)
+    return []
+
+def main():
+    files = sorted(f for f in glob.glob(str(RAW / "*")) if f.endswith((".xml", ".txt")))
+    if not files:
+        sys.exit("Put SMS exports (.xml, .adb.txt or .txt) in corpus/raw/ first.")
+    kept, dropped, seen = [], {}, set()
+    for f in files:
+        for sender, body, date in read_any(f):
+            reason = keep(sender, body)
+            if reason:
+                dropped[reason] = dropped.get(reason, 0) + 1
+                continue
+            masked = mask(body)
+            if masked in seen: continue
+            seen.add(masked)
+            kept.append({"id": f"m{len(kept)+1}", "source": "SMS", "sender": sender.strip().upper(),
+                         "receivedAt": date, "text": masked})
+    OUT.write_text("\n".join(json.dumps(k, ensure_ascii=False) for k in kept) + "\n", encoding="utf-8")
+    print(f"read {len(files)} file(s); kept {len(kept)} money messages -> {OUT.relative_to(ROOT)}")
+    print("dropped:", dropped)
+    print("Next: python3 tools/validate_templates.py corpus/masked/messages.jsonl")
+    print("SECURITY: now delete the files in corpus/raw/.")
+
+if __name__ == "__main__":
+    main()
