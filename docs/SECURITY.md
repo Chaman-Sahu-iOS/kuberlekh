@@ -13,7 +13,8 @@ and every phase ends with a security gate. If a change can't meet a rule here, s
 6. **No secrets in the app or in Git.** API keys (including the Claude API key) live only on the backend proxy. `.gitignore` blocks keystores, `.env`, service files.
 7. **No personal data in logs.** No message text, amounts, UPI IDs, names or account digits in logs or crash reports.
 8. **Pinned dependencies.** Exact versions in `gradle/libs.versions.toml`; upgrades are reviewed, never `+`.
-9. **Real messages stay out of Git.** `corpus/raw/` is ignored; only `tools/mask_corpus.py` output is committed. Repo stays private.
+9. **Real messages stay out of Git.** `corpus/raw/` and `corpus/masked/` are both git-ignored; only synthetic samples are committed. Repo stays private.
+10. **Anything not needed in Git goes in `.gitignore`:** build output, IDE files, generated Xcode project, logs, APKs, secrets.
 
 ## Controls by pipeline step
 

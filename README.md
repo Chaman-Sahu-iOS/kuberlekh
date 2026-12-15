@@ -13,7 +13,7 @@ Raw messages never leave the phone.
 | `androidApp/` | Native Android app (Compose). Capture code (SMS, notifications) lands here in Phase 1 |
 | `iosApp/` | Native iOS app (SwiftUI). Project is generated from `project.yml` with XcodeGen |
 | `parser-templates/v1/templates.json` | Bank / UPI / app message formats, as data. Source of truth for the parser |
-| `corpus/` | Test messages. `raw/` is git-ignored; only masked or synthetic data is committed |
+| `corpus/` | Test messages. `raw/` and `masked/` are git-ignored; only synthetic samples are committed |
 | `tools/` | Python helpers: mask SMS exports, validate templates, regenerate bundled templates |
 | `docs/` | Security rules and decisions |
 | `backend/` | Sync backend (Phase 2) |

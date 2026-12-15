@@ -8,6 +8,7 @@
 6. Parser templates are data in `parser-templates/v1/templates.json`; after editing run `python3 tools/gen_bundled_templates.py` and `python3 tools/validate_templates.py`.
 7. Never commit anything from `corpus/raw/`. Real messages are masked with `tools/mask_corpus.py` first.
 8. Commit on a feature branch, never directly on `main`.
+9. Anything not needed in Git (build output, IDE files, generated projects, logs, personal data, secrets) goes in `.gitignore` before it can be committed.
 
 Tests: `./gradlew :shared:jvmTest` · App: `./gradlew :androidApp:installDebug`
 Plan: https://claude.ai/artifact/XE87GbJaZ7rNeK9ruy6GnQ · Blueprint: https://claude.ai/artifact/PhTDtfkLN62K6aKwxKiicN

@@ -1,35 +1,60 @@
-# Build
+# Rule: anything not needed to build or understand the app stays out of Git.
+
+# --- Gradle / Kotlin / Android build output
 .gradle/
-build/
-*/build/
 .kotlin/
+build/
+**/build/
 local.properties
-*.iml
-.idea/
-.DS_Store
 captures/
 .externalNativeBuild/
 .cxx/
+*.apk
+*.aab
+*.ap_
+*.dex
+output-metadata.json
+*.hprof
+*.log
 
-# Xcode
+# --- IDEs and OS files
+.idea/
+*.iml
+.fleet/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+
+# --- Xcode / iOS (project is generated from iosApp/project.yml)
 iosApp/*.xcodeproj/
+*.xcworkspace/
 xcuserdata/
 DerivedData/
-*.xcworkspace/xcuserdata/
+.build/
+*.ipa
+*.dSYM.zip
+*.dSYM/
 
-# SECURITY: real messages and secrets never go into Git
+# --- Python
+__pycache__/
+*.pyc
+.venv/
+
+# --- SECURITY: real messages, personal data and secrets never go into Git
+# Raw SMS exports and their masked copies stay on the Mac only (masked still has amounts/merchants).
 corpus/raw/*
 !corpus/raw/.gitkeep
+corpus/masked/*
+!corpus/masked/.gitkeep
 *.keystore
 *.jks
 *.p12
+*.pem
 *.mobileprovision
+keystore.properties
 .env
 .env.*
 secrets/
 google-services.json
 GoogleService-Info.plist
-
-# Python
-__pycache__/
-*.pyc

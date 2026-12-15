@@ -27,7 +27,7 @@ Update it at the end of every working session (newest entry on top of the log).
 
 ## Next steps (in order)
 
-1. **Chaman:** commit and push branch `setup/core-scaffold`, open a PR to `main`.
+1. **Chaman:** commit the `.gitignore` tightening (staged), open a PR from `setup/core-scaffold` to `main`.
 2. **Chaman:** export bank SMS with ADB into `corpus/raw/` (command below); send the bank / card / UPI app list per family member.
 3. **Claude:** run `tools/mask_corpus.py` on the Mac copy, delete raw files, run `validate_templates.py`, write templates for unmatched senders, mark verified ones `"verified": true`. Target Gate 1: ≥95% of 500+ real messages.
 4. **Claude:** Add screen: keypad quick add + voice capture (blueprint S7, S8).
@@ -59,6 +59,8 @@ Working rules: security at every step (`docs/SECURITY.md`); no permission before
 ## Log (newest first)
 
 ### 16 Dec 2026
+- Branch `setup/core-scaffold` committed and pushed by Chaman (968d3ca).
+- `.gitignore` tightened: build output, IDE files, APK/AAB, logs, generated Xcode project, `corpus/masked/` (personal amounts) now ignored. Rule added to CLAUDE.md and SECURITY.md.
 - Android Studio + JDK 21 (Temurin) + ADB set up on Chaman's Mac; Android app builds and runs.
 - `mask_corpus.py` extended to read ADB output and hand-copied `.txt`; dates stay readable after masking.
 - Added this progress log (`docs/PROGRESS.md`) and `CLAUDE.md`; same log saved in the Claude project.
