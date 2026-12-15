@@ -3,7 +3,7 @@ package com.chamansahu.guptlekh.core.parse
 import com.chamansahu.guptlekh.core.model.RawEvent
 import com.chamansahu.guptlekh.core.model.SourceType
 
-enum class DropReason { EMPTY, UNKNOWN_SENDER, OTP, PROMOTIONAL, NOT_FINANCIAL }
+enum class DropReason { EMPTY, UNKNOWN_SENDER, OTP, PROMOTIONAL, NOT_FINANCIAL, INFORMATIONAL }
 
 sealed interface FilterResult {
     data object Accept : FilterResult

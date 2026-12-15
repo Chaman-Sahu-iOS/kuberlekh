@@ -35,7 +35,13 @@ data class ParserTemplate(
     val verified: Boolean,
 )
 
-data class TemplateSet(val version: Int, val templates: List<ParserTemplate>)
+/** A message that mentions money but is not a transaction (payment request, AutoPay reminder, statement, bill due...). */
+data class IgnoreRule(val id: String, val sender: Regex?, val pattern: Regex) {
+    fun matches(sender: String, text: String): Boolean =
+        (this.sender == null || this.sender.containsMatchIn(sender)) && pattern.containsMatchIn(text)
+}
+
+data class TemplateSet(val version: Int, val templates: List<ParserTemplate>, val ignore: List<IgnoreRule> = emptyList())
 
 class TemplateFormatException(message: String) : IllegalArgumentException(message)
 
@@ -53,7 +59,16 @@ object TemplateLoader {
         val templates = list.map { parseOne(it.jsonObject) }
         val duplicate = templates.groupBy { it.id }.filterValues { it.size > 1 }.keys
         if (duplicate.isNotEmpty()) throw TemplateFormatException("duplicate template ids: $duplicate")
-        return TemplateSet(version, templates)
+        val ignore = root["ignore"]?.jsonArray?.map { el ->
+            val o = el.jsonObject
+            val id = o["id"]?.jsonPrimitive?.content ?: throw TemplateFormatException("ignore rule missing id")
+            IgnoreRule(
+                id = id,
+                sender = o["sender"]?.jsonPrimitive?.content?.let { Regex(it, setOf(RegexOption.IGNORE_CASE)) },
+                pattern = Regex(o["pattern"]?.jsonPrimitive?.content ?: throw TemplateFormatException("$id: missing pattern"), setOf(RegexOption.IGNORE_CASE)),
+            )
+        } ?: emptyList()
+        return TemplateSet(version, templates, ignore)
     }
 
     private fun parseOne(o: JsonObject): ParserTemplate {

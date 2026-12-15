@@ -16,6 +16,7 @@ import com.chamansahu.guptlekh.core.parse.AlertFilter
 import com.chamansahu.guptlekh.core.parse.AlertParser
 import com.chamansahu.guptlekh.core.parse.DropReason
 import com.chamansahu.guptlekh.core.parse.FilterResult
+import com.chamansahu.guptlekh.core.parse.IgnoreRule
 import com.chamansahu.guptlekh.core.parse.ParserTemplate
 import com.chamansahu.guptlekh.core.templates.BundledTemplates
 import kotlin.uuid.Uuid
@@ -50,6 +51,7 @@ fun interface IdGenerator { fun next(): String }
  */
 class ExpenseEngine(
     templates: List<ParserTemplate> = BundledTemplates.load(),
+    private val ignoreRules: List<IgnoreRule> = BundledTemplates.ignoreRules(),
     private val filter: AlertFilter = AlertFilter.default(),
     private val matcher: DuplicateMatcher = DuplicateMatcher(),
     private val categorizer: Categorizer = Categorizer(),
@@ -63,6 +65,8 @@ class ExpenseEngine(
             is FilterResult.Drop -> return IngestResult.Dropped(event.id, f.reason)
             FilterResult.Accept -> Unit
         }
+        // Mentions money but is not a transaction (request, reminder, statement): never stored, never reviewed.
+        if (ignoreRules.any { it.matches(event.sender, event.text) }) return IngestResult.Dropped(event.id, DropReason.INFORMATIONAL)
         val alert = parser.parse(event) ?: return IngestResult.Unparsed(event)
 
         return when (val match = matcher.findMatch(alert, store.all())) {

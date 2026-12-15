@@ -24,6 +24,17 @@ def amount_to_paise(raw):
     rup, _, frac = s.partition(".")
     return int(rup) * 100 + int((frac[:2] or "0").ljust(2, "0"))
 
+def load_ignore():
+    data = json.loads(TEMPLATES.read_text(encoding="utf-8"))
+    return [(re.compile(r["sender"], re.I) if r.get("sender") else None, re.compile(r["pattern"], re.I), r["id"])
+            for r in data.get("ignore", [])]
+
+def ignored(rules, msg):
+    for snd, pat, rid in rules:
+        if (snd is None or snd.search(msg.get("sender", ""))) and pat.search(msg["text"]):
+            return rid
+    return None
+
 def load_templates():
     data = json.loads(TEMPLATES.read_text(encoding="utf-8"))
     out = []
@@ -57,6 +68,8 @@ def parse(templates, msg):
 
 def main(path):
     templates = load_templates()
+    rules = load_ignore()
+    ignored_count = Counter()
     msgs = [json.loads(l) for l in pathlib.Path(path).read_text(encoding="utf-8").splitlines() if l.strip()]
     ok = bad = unmatched = skipped = 0
     unmatched_senders = Counter()
@@ -64,6 +77,10 @@ def main(path):
         exp = msg.get("expect")
         if exp and "drop" in exp:
             skipped += 1  # filter behaviour is covered by the Kotlin tests
+            continue
+        rid = ignored(rules, msg)
+        if rid and not (exp and "template" in exp):
+            ignored_count[rid] += 1
             continue
         got = parse(templates, msg)
         if got is None:
@@ -84,6 +101,8 @@ def main(path):
     pct = 100.0 * ok / total if total else 0.0
     print(f"\n{total} money messages: {ok} parsed correctly, {bad} wrong, {unmatched} unmatched "
           f"({skipped} drop-cases skipped) -> coverage {pct:.1f}%")
+    if ignored_count:
+        print(f"Not transactions (ignore rules): {sum(ignored_count.values())}  {dict(ignored_count)}")
     if unmatched_senders:
         print("Unmatched by sender (write templates for the top ones first):")
         for s, n in unmatched_senders.most_common(15):

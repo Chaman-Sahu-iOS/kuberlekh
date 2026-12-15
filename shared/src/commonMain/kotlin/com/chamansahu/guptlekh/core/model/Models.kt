@@ -95,8 +95,13 @@ data class Transaction(
     /** Reserved for Phase 2 split-with-friends. */
     val splitId: String? = null,
 ) {
+    /** Only spends need a category; money coming in, transfers and card bill payments never ask "who is this?". */
     val needsReview: Boolean
-        get() = status == TxnStatus.DRAFT && (confidence < AUTO_CONFIRM_THRESHOLD || possibleDuplicateOf != null || categoryId == null)
+        get() = status == TxnStatus.DRAFT && (
+            confidence < AUTO_CONFIRM_THRESHOLD ||
+                possibleDuplicateOf != null ||
+                (direction == Direction.DEBIT && kind == TxnKind.SPEND && categoryId == null)
+            )
 
     companion object {
         const val AUTO_CONFIRM_THRESHOLD = 0.9
