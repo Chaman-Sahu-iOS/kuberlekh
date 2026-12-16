@@ -1,0 +1,39 @@
+# Security rules for Guptlekh
+
+Security is a design rule, not a phase. Every step that touches money data has a named control,
+and every phase ends with a security gate. If a change can't meet a rule here, stop and discuss it.
+
+## Golden rules
+
+1. **Raw message text never leaves the phone.** Only structured transactions sync, encrypted on the device first.
+2. **Filter before storing.** OTPs, chats, promotions and unknown senders are dropped before anything is written (`AlertFilter`).
+3. **No permission before its feature.** SMS / notification / internet permissions are added only in the commit that uses them.
+4. **Mask before anything goes out.** Any text sent to the LLM fallback or a bug report goes through `Masker` first, and only with the user's opt-in.
+5. **LLM output fills fields, never triggers actions.** Message text is data inside a fixed prompt; the reply must pass a strict schema.
+6. **No secrets in the app or in Git.** API keys (including the Claude API key) live only on the backend proxy. `.gitignore` blocks keystores, `.env`, service files.
+7. **No personal data in logs.** No message text, amounts, UPI IDs, names or account digits in logs or crash reports.
+8. **Pinned dependencies.** Exact versions in `gradle/libs.versions.toml`; upgrades are reviewed, never `+`.
+9. **Real messages stay out of Git.** `corpus/raw/` and `corpus/masked/` are both git-ignored; only synthetic samples are committed. Repo stays private.
+10. **Anything not needed in Git goes in `.gitignore`:** build output, IDE files, generated Xcode project, logs, APKs, secrets.
+
+## Controls by pipeline step
+
+| Step | Threat | Control | Where |
+| --- | --- | --- | --- |
+| Capture | OTPs, chats, unrelated apps collected | DLT-header SMS only (no phone numbers), app/email allowlists, OTP + promo drop before storage | `shared/.../parse/AlertFilter.kt` |
+| Raw storage | Stolen phone, backups | SQLCipher DB, key in Keystore/Keychain (this device only); backups disabled; raw text deleted 90 days after parsing | Phase 1 (`androidApp` manifest already disables backup) |
+| Parsing / LLM | Data leak, prompt injection via crafted SMS | Templates first; LLM only for unmatched, masked, opt-in; strict JSON schema | `Masker.kt`, Phase 1 proxy |
+| Templates | Malicious remote template update | Loader validates shape; remote updates must be signature-checked before `TemplateLoader.parse` | `ParserTemplate.kt`, Phase 1 |
+| App screens | Shoulder surfing, screenshots | Biometric lock (Phase 1); `FLAG_SECURE` on Android; blur in iOS app switcher | `MainActivity.kt`, `ContentView.swift` |
+| Email | Over-broad Gmail access | Read-only scope, sender-filtered queries, tokens in Keystore/Keychain, disconnect revokes | Phase 1 |
+| Sync / backend | Server breach, cross-user reads | Client-side encryption, ciphertext-only server, Supabase row-level security | Phase 2 |
+| Family / split | Over-sharing with friends | Separate keys per household and group; groups see only split items; signed, expiring invites | Phase 2 |
+| Settle up | Phishing payment links | App only creates its own UPI links; never opens links from incoming messages | Phase 2 |
+| Build | Malicious dependency, leaked secrets | Pinned versions, CI secret store only, signed releases, R8 on Android | ongoing |
+
+## Security gates
+
+- [ ] **Phase 0:** threat model reviewed; `tools/mask_corpus.py` checked on a real export; secrets policy agreed (this file).
+- [ ] **Phase 1:** DB file unreadable without the key on a real phone; logs checked for personal data; every access mode tested including all permissions denied.
+- [ ] **Phase 2:** a server DB dump shows only ciphertext; row-level security tests pass; invite links expire and can't be reused.
+- [ ] **Before going public:** OWASP MASVS self-review; dependency audit; DPDP Act consent and deletion flows.

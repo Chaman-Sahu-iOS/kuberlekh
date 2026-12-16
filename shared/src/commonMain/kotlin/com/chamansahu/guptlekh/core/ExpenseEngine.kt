@@ -1,0 +1,177 @@
+package com.chamansahu.guptlekh.core
+
+import com.chamansahu.guptlekh.core.categorize.Categorizer
+import com.chamansahu.guptlekh.core.match.DuplicateMatcher
+import com.chamansahu.guptlekh.core.match.MatchResult
+import com.chamansahu.guptlekh.core.model.Direction
+import com.chamansahu.guptlekh.core.model.Money
+import com.chamansahu.guptlekh.core.model.ParsedAlert
+import com.chamansahu.guptlekh.core.model.PaymentMode
+import com.chamansahu.guptlekh.core.model.RawEvent
+import com.chamansahu.guptlekh.core.model.SourceType
+import com.chamansahu.guptlekh.core.model.Transaction
+import com.chamansahu.guptlekh.core.model.TxnKind
+import com.chamansahu.guptlekh.core.model.TxnStatus
+import com.chamansahu.guptlekh.core.parse.AlertFilter
+import com.chamansahu.guptlekh.core.parse.AlertParser
+import com.chamansahu.guptlekh.core.parse.DropReason
+import com.chamansahu.guptlekh.core.parse.FilterResult
+import com.chamansahu.guptlekh.core.parse.IgnoreRule
+import com.chamansahu.guptlekh.core.parse.ParserTemplate
+import com.chamansahu.guptlekh.core.templates.BundledTemplates
+import kotlin.uuid.Uuid
+
+sealed interface IngestResult {
+    data class Dropped(val eventId: String, val reason: DropReason) : IngestResult
+    /** Accepted but no template matched. Kept on device for the (opt-in) LLM fallback in Phase 1. */
+    data class Unparsed(val event: RawEvent) : IngestResult
+    data class Created(val transaction: Transaction) : IngestResult
+    data class Merged(val transaction: Transaction) : IngestResult
+}
+
+/** Storage boundary. In-memory now; SQLDelight + SQLCipher implementation comes after the week-1 spike. */
+interface TransactionStore {
+    fun all(): List<Transaction>
+    fun get(id: String): Transaction?
+    fun upsert(txn: Transaction)
+}
+
+class InMemoryTransactionStore : TransactionStore {
+    private val items = LinkedHashMap<String, Transaction>()
+    override fun all() = items.values.toList()
+    override fun get(id: String) = items[id]
+    override fun upsert(txn: Transaction) { items[txn.id] = txn }
+}
+
+fun interface IdGenerator { fun next(): String }
+
+/**
+ * The shared engine both apps call. Native code only captures raw text and draws screens;
+ * every decision about money happens here, identically on Android and iOS.
+ */
+class ExpenseEngine(
+    templates: List<ParserTemplate> = BundledTemplates.load(),
+    private val ignoreRules: List<IgnoreRule> = BundledTemplates.ignoreRules(),
+    private val filter: AlertFilter = AlertFilter.default(),
+    private val matcher: DuplicateMatcher = DuplicateMatcher(),
+    private val categorizer: Categorizer = Categorizer(),
+    private val store: TransactionStore = InMemoryTransactionStore(),
+    private val ids: IdGenerator = IdGenerator { Uuid.random().toString() },
+) {
+    private val parser = AlertParser(templates)
+
+    fun ingest(event: RawEvent): IngestResult {
+        when (val f = filter.check(event)) {
+            is FilterResult.Drop -> return IngestResult.Dropped(event.id, f.reason)
+            FilterResult.Accept -> Unit
+        }
+        // Mentions money but is not a transaction (request, reminder, statement): never stored, never reviewed.
+        if (ignoreRules.any { it.matches(event.sender, event.text) }) return IngestResult.Dropped(event.id, DropReason.INFORMATIONAL)
+        val alert = parser.parse(event) ?: return IngestResult.Unparsed(event)
+
+        return when (val match = matcher.findMatch(alert, store.all())) {
+            is MatchResult.Sure -> {
+                val merged = merge(match.transaction, alert)
+                store.upsert(merged)
+                IngestResult.Merged(merged)
+            }
+            is MatchResult.Likely -> {
+                val txn = newTransaction(alert).copy(possibleDuplicateOf = match.transaction.id)
+                store.upsert(txn)
+                IngestResult.Created(txn)
+            }
+            MatchResult.NoMatch -> {
+                val txn = newTransaction(alert)
+                store.upsert(txn)
+                IngestResult.Created(txn)
+            }
+        }
+    }
+
+    /** Cash and other manual entries (keypad or voice). The user typed it, so it is confirmed. */
+    fun addManual(amount: Money, merchant: String, mode: PaymentMode, occurredAtMillis: Long, categoryId: String? = null): Transaction {
+        require(amount.paise > 0) { "amount must be positive" }
+        val txn = Transaction(
+            id = ids.next(), amount = amount, myShare = amount, direction = Direction.DEBIT,
+            kind = TxnKind.SPEND, mode = mode, accountLast4 = null, merchant = merchant.trim(),
+            categoryId = categoryId ?: categorizer.categorize(merchant), occurredAtMillis = occurredAtMillis,
+            status = TxnStatus.CONFIRMED, sourceEventIds = emptyList(), sourceTypes = setOf(SourceType.MANUAL),
+            reference = null, confidence = 1.0,
+        )
+        store.upsert(txn)
+        return txn
+    }
+
+    /** Review actions. A confirmed category also feeds the categorizer's rules (Phase 1). */
+    fun confirm(id: String, categoryId: String? = null): Transaction? = update(id) {
+        it.copy(status = TxnStatus.CONFIRMED, categoryId = categoryId ?: it.categoryId, possibleDuplicateOf = null)
+    }
+
+    fun ignore(id: String): Transaction? = update(id) { it.copy(status = TxnStatus.IGNORED) }
+
+    /** "Duplicate?" → Merge: fold this draft into the transaction it duplicates. */
+    fun mergeDuplicate(id: String): Transaction? {
+        val dup = store.get(id) ?: return null
+        val target = dup.possibleDuplicateOf?.let(store::get) ?: return null
+        store.upsert(dup.copy(status = TxnStatus.IGNORED, possibleDuplicateOf = null))
+        val merged = target.copy(
+            sourceEventIds = (target.sourceEventIds + dup.sourceEventIds).distinct(),
+            sourceTypes = target.sourceTypes + dup.sourceTypes,
+        )
+        store.upsert(merged)
+        return merged
+    }
+
+    private fun update(id: String, change: (Transaction) -> Transaction): Transaction? =
+        store.get(id)?.let(change)?.also(store::upsert)
+
+    fun transactions(): List<Transaction> = store.all().sortedByDescending { it.occurredAtMillis }
+
+    fun toReview(): List<Transaction> = transactions().filter { it.needsReview }
+
+    /** Sum of your share of confirmed + draft spends in [fromMillis, toMillis). Refunds reduce it. */
+    fun spendBetween(fromMillis: Long, toMillis: Long): Money =
+        store.all()
+            .filter { it.status != TxnStatus.IGNORED && it.occurredAtMillis in fromMillis until toMillis }
+            .fold(Money.ZERO) { acc, t ->
+                when (t.kind) {
+                    TxnKind.SPEND -> acc + t.myShare
+                    TxnKind.REFUND -> acc - t.myShare
+                    else -> acc
+                }
+            }
+
+    private fun newTransaction(a: ParsedAlert): Transaction {
+        val kind = if (a.kind == TxnKind.UNKNOWN && a.direction == Direction.DEBIT) TxnKind.SPEND else a.kind
+        return Transaction(
+            id = ids.next(), amount = a.amount, myShare = a.amount, direction = a.direction, kind = kind,
+            mode = a.mode, accountLast4 = a.accountLast4, merchant = a.counterparty,
+            categoryId = categorizer.categorize(a.counterparty), occurredAtMillis = a.occurredAtMillis,
+            status = TxnStatus.DRAFT, sourceEventIds = listOf(a.eventId), sourceTypes = setOf(a.source),
+            reference = a.reference,
+            confidence = if (a.kind == TxnKind.UNKNOWN) minOf(a.confidence, 0.6) else a.confidence,
+        )
+    }
+
+    /** Combine what each alert knows: bank SMS has the account, app notifications have the merchant name. */
+    private fun merge(t: Transaction, a: ParsedAlert): Transaction {
+        // Bank SMS gives "SWIGGY"; the app notification adds the restaurant: "SWIGGY · Meghana Foods".
+        val detail = a.counterparty
+        val merchant = when {
+            t.merchant == null -> detail
+            detail == null || t.merchant.contains(detail, ignoreCase = true) -> t.merchant
+            a.source == SourceType.NOTIFICATION || a.source == SourceType.EMAIL -> "${t.merchant} · $detail"
+            else -> t.merchant
+        }
+        return t.copy(
+            accountLast4 = t.accountLast4 ?: a.accountLast4,
+            reference = t.reference ?: a.reference,
+            mode = if (t.mode == PaymentMode.UNKNOWN) a.mode else t.mode,
+            merchant = merchant,
+            categoryId = t.categoryId ?: categorizer.categorize(a.counterparty),
+            sourceEventIds = (t.sourceEventIds + a.eventId).distinct(),
+            sourceTypes = t.sourceTypes + a.source,
+            confidence = maxOf(t.confidence, a.confidence),
+        )
+    }
+}

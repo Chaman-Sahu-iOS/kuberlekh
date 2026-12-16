@@ -1,0 +1,123 @@
+package com.chamansahu.guptlekh.ui.activity
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.chamansahu.guptlekh.core.categorize.CategoryCatalog
+import com.chamansahu.guptlekh.core.model.Transaction
+import com.chamansahu.guptlekh.core.model.TxnStatus
+import com.chamansahu.guptlekh.ui.AppState
+import com.chamansahu.guptlekh.ui.SectionCard
+import com.chamansahu.guptlekh.ui.TransactionRow
+import com.chamansahu.guptlekh.ui.dayOf
+import com.chamansahu.guptlekh.ui.paidWith
+import com.chamansahu.guptlekh.ui.timeOf
+
+/** All spends, with the review queue pinned on top. Review lives here so the tab bar has room for Split. */
+@Composable
+fun ActivityScreen(state: AppState, contentPadding: PaddingValues) {
+    val version = state.version
+    val review = remember(version) { state.toReview() }
+    val all = remember(version) { state.transactions().filter { it.status != TxnStatus.IGNORED } }
+    val byDay = remember(all) { all.groupBy { dayOf(it.occurredAtMillis) } }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            start = 16.dp, end = 16.dp,
+            top = contentPadding.calculateTopPadding() + 12.dp,
+            bottom = contentPadding.calculateBottomPadding() + 16.dp,
+        ),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        item { Text("Activity", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold) }
+
+        if (review.isNotEmpty()) {
+            item {
+                Text(
+                    "To review · ${review.size}",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.secondary,
+                )
+            }
+            items(review, key = { "r-" + it.id }) { t -> ReviewCard(t, state) }
+        }
+
+        byDay.forEach { (day, list) ->
+            item(key = "d-$day") {
+                Text(
+                    day,
+                    Modifier.padding(top = 8.dp),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            item(key = "l-$day") {
+                SectionCard { list.forEach { t -> TransactionRow(t, "${paidWith(t)} · ${timeOf(t.occurredAtMillis)}") } }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReviewCard(t: Transaction, state: AppState) {
+    SectionCard {
+        TransactionRow(t, "${paidWith(t)} · ${timeOf(t.occurredAtMillis)}")
+        when {
+            t.possibleDuplicateOf != null -> {
+                Text("Looks like a spend you already have. Same amount, minutes apart.", style = MaterialTheme.typography.bodySmall)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { state.confirm(t.id) }, modifier = Modifier.weight(1f)) { Text("Keep both") }
+                    Button(onClick = { state.mergeDuplicate(t.id) }, modifier = Modifier.weight(1f)) { Text("Merge") }
+                }
+            }
+            t.categoryId == null -> {
+                Text("Who is this? Pick a category", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                CategoryPicker { categoryId -> state.confirm(t.id, categoryId) }
+                OutlinedButton(onClick = { state.ignore(t.id) }) { Text("Not a spend") }
+            }
+            else -> {
+                Text(
+                    "${CategoryCatalog.info(t.categoryId).name} · ${(t.confidence * 100).toInt()}% sure",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { state.ignore(t.id) }, modifier = Modifier.weight(1f)) { Text("Ignore") }
+                    Button(onClick = { state.confirm(t.id) }, modifier = Modifier.weight(1f)) { Text("Confirm") }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CategoryPicker(onPick: (String) -> Unit) {
+    val choices = CategoryCatalog.all.filter { it.id != CategoryCatalog.UNCATEGORISED }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        choices.forEach { c ->
+            FilledTonalButton(onClick = { onPick(c.id) }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)) {
+                Text(c.name.substringAfter("› ").ifBlank { c.name }, style = MaterialTheme.typography.labelMedium)
+            }
+        }
+    }
+}
