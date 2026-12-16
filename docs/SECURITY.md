@@ -1,4 +1,4 @@
-# Security rules for Guptlekh
+# Security rules for KuberLekh
 
 Security is a design rule, not a phase. Every step that touches money data has a named control,
 and every phase ends with a security gate. If a change can't meet a rule here, stop and discuss it.

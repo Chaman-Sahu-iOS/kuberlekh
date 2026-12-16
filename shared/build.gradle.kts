@@ -14,7 +14,7 @@ kotlin {
 
     listOf(iosArm64(), iosSimulatorArm64()).forEach { target ->
         target.binaries.framework {
-            baseName = "GuptlekhCore"
+            baseName = "KuberLekhCore"
             isStatic = true
         }
     }
@@ -35,7 +35,7 @@ kotlin {
 }
 
 android {
-    namespace = "com.chamansahu.guptlekh.core"
+    namespace = "com.chamansahu.kuberlekh.core"
     compileSdk = 36
     defaultConfig { minSdk = 26 }
     compileOptions {

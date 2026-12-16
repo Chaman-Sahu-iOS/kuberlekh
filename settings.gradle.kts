@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Guptlekh"
+rootProject.name = "KuberLekh"
 include(":shared", ":androidApp")
