@@ -45,5 +45,8 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.activity.compose)
+    // Encrypted on-device database: SQLDelight's Android driver on top of SQLCipher.
+    implementation(libs.sqldelight.android.driver)
+    implementation(libs.sqlcipher.android)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }

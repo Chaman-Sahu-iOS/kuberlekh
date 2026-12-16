@@ -21,7 +21,7 @@ Update it at the end of every working session (newest entry on top of the log).
 | Corpus tools (`tools/mask_corpus.py`, `validate_templates.py`, `gen_bundled_templates.py`) | Done; mask reads `.xml`, `.adb.txt`, `.txt` |
 | Android app shell (tabs, Home, Activity + To review, Insights v1, Split + Add placeholders) | Built on Chaman's Mac, running on emulator |
 | iOS app | Starter only (`iosApp/project.yml` + SwiftUI demo screen); not built yet |
-| Encrypted storage (SQLDelight + SQLCipher) | Not started (week-1 spike) |
+| Encrypted storage (SQLDelight + SQLCipher) | Android done on `feature/encrypted-storage`; iOS driver to do |
 | Real capture (SMS receiver, notification listener, Shortcuts) | Not started (Phase 1) |
 | Backend / sync / split | Not started (Phase 2) |
 
@@ -31,7 +31,6 @@ Update it at the end of every working session (newest entry on top of the log).
 2. **Chaman:** commit the template work (staged). Export SMS from other family phones the same way when possible; send the bank / card / UPI app list per family member.
 3. **Claude:** merchant aliases (BUNDL TECHNOLOGIES → Swiggy, etc.); ask for names during onboarding (S2) too.
 4. **Claude:** Add screen: keypad quick add + voice capture (blueprint S7, S8).
-5. **Claude:** 2-day storage spike: SQLDelight + SQLCipher on Android and iOS (fallback: iOS Data Protection).
 6. Then Phase 1 capture: Android SMS receiver + 6-month backfill, NotificationListenerService, access-mode onboarding (S2).
 
 ## Open items / blockers
@@ -59,6 +58,12 @@ python3 tools/mask_corpus.py && python3 tools/validate_templates.py corpus/maske
 Working rules: security at every step (`docs/SECURITY.md`); no permission before its feature; all money logic in `shared/` (never in UI code); amounts are integer paise; templates are JSON data, regenerate the Kotlin copy with `tools/gen_bundled_templates.py` after edits.
 
 ## Log (newest first)
+
+### 17 Dec 2026 (encrypted storage)
+- Branch `feature/encrypted-storage`. SQLDelight 2.1.0 schema `Txn.sq` (parsed fields only, no raw SMS text) + `SqlTransactionStore` (loads once, writes through). Android opens it with SQLCipher 4.17.0 (`EncryptedDatabase.kt`): random 32-byte passphrase wrapped by a Keystore AES-GCM key; if the key is ever lost the app starts a fresh DB instead of crashing.
+- Transactions now survive app restarts. Demo data is no longer loaded at start: Settings → Your data → "Add sample data (testing)" (debug builds only) and "Delete all data" (with confirm). Home shows an empty state.
+- jvmTest `SqlTransactionStoreTest` (round-trip of every field, update, delete-all) — runs on the Mac only (needs SQLDelight codegen).
+- Still in memory: merchant messages waiting for their bank alert (lost on restart; acceptable for now).
 
 ### 17 Dec 2026 (Add screen: keypad + voice)
 - Branch `feature/add-screen`. Add tab (blueprint S7/S8): keypad amount, Cash / UPI / Card, "What for?" note with live category suggestion, category chips, Save.

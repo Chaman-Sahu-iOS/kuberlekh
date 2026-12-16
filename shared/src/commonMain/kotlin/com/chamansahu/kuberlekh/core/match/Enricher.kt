@@ -28,6 +28,8 @@ class Enricher(
 
     val pendingCount: Int get() = pending.size
 
+    fun clear() = pending.clear()
+
     fun findTarget(a: ParsedAlert, txns: List<Transaction>): Transaction? =
         txns.filter { fits(a, it) && !it.enriched }.minByOrNull { abs(it.occurredAtMillis - a.occurredAtMillis) }
 

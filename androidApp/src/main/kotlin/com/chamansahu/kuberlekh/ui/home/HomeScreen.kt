@@ -74,6 +74,16 @@ fun HomeScreen(
                 }
             }
         }
+        if (s.recent.isEmpty()) item {
+            SectionCard {
+                Text("No spends yet", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text(
+                    "Tap + to add a cash spend by keypad or voice. Bank SMS capture comes next.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
         if (s.recent.isNotEmpty()) item {
             SectionCard {
                 Text("Recent", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)

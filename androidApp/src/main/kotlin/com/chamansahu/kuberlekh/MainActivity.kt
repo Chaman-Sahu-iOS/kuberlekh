@@ -6,7 +6,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import com.chamansahu.kuberlekh.core.ExpenseEngine
-import com.chamansahu.kuberlekh.core.demo.DemoData
+import android.content.pm.ApplicationInfo
+import com.chamansahu.kuberlekh.data.EncryptedDatabase
 import com.chamansahu.kuberlekh.data.SecureSettings
 import com.chamansahu.kuberlekh.ui.AppState
 import com.chamansahu.kuberlekh.ui.KuberLekhApp
@@ -22,13 +23,12 @@ class MainActivity : ComponentActivity() {
 
         val now = System.currentTimeMillis()
         val offsetMinutes = TimeZone.getDefault().getOffset(now) / 60_000
-        // Demo data until capture + storage land. Every sample runs through the real engine pipeline.
         val settings = SecureSettings(applicationContext)
-        val engine = ExpenseEngine().also {
-            it.setOwnerNames(settings.ownerNames())
-            DemoData.seed(it, now, offsetMinutes)
-        }
-        val state = AppState(engine, offsetMinutes, settings)
+        // Encrypted SQLCipher database; transactions survive restarts. Sample data only on request (Settings).
+        val store = EncryptedDatabase.openStore(applicationContext, settings)
+        val engine = ExpenseEngine(store = store).also { it.setOwnerNames(settings.ownerNames()) }
+        val debuggable = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        val state = AppState(engine, offsetMinutes, settings, debuggable)
 
         setContent {
             KuberLekhTheme { KuberLekhApp(state) }
