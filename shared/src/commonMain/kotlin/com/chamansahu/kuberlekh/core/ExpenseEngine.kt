@@ -1,5 +1,6 @@
 package com.chamansahu.kuberlekh.core
 
+import com.chamansahu.kuberlekh.core.match.Enricher
 import com.chamansahu.kuberlekh.core.classify.SelfTransferDetector
 import com.chamansahu.kuberlekh.core.categorize.Categorizer
 import com.chamansahu.kuberlekh.core.match.DuplicateMatcher
@@ -28,6 +29,10 @@ sealed interface IngestResult {
     data class Unparsed(val event: RawEvent) : IngestResult
     data class Created(val transaction: Transaction) : IngestResult
     data class Merged(val transaction: Transaction) : IngestResult
+    /** A merchant message named an existing transaction (merchant, refund). */
+    data class Enriched(val transaction: Transaction) : IngestResult
+    /** A merchant message whose bank alert has not arrived yet; waits on device, never shown alone. */
+    data class Held(val eventId: String) : IngestResult
 }
 
 /** Storage boundary. In-memory now; SQLDelight + SQLCipher implementation comes after the week-1 spike. */
@@ -57,12 +62,14 @@ class ExpenseEngine(
     private val matcher: DuplicateMatcher = DuplicateMatcher(),
     private val categorizer: Categorizer = Categorizer(),
     private val selfTransfer: SelfTransferDetector = SelfTransferDetector(),
+    private val enricher: Enricher = Enricher(),
     private val store: TransactionStore = InMemoryTransactionStore(),
     private val ids: IdGenerator = IdGenerator { Uuid.random().toString() },
 ) {
     private val parser = AlertParser(templates)
 
     fun ingest(event: RawEvent): IngestResult {
+        releaseExpiredMerchantPayments(event.receivedAtMillis)
         when (val f = filter.check(event)) {
             is FilterResult.Drop -> return IngestResult.Dropped(event.id, f.reason)
             FilterResult.Accept -> Unit
@@ -70,6 +77,7 @@ class ExpenseEngine(
         // Mentions money but is not a transaction (request, reminder, statement): never stored, never reviewed.
         if (ignoreRules.any { it.matches(event.sender, event.text) }) return IngestResult.Dropped(event.id, DropReason.INFORMATIONAL)
         val parsed = parser.parse(event) ?: return IngestResult.Unparsed(event)
+        if (parsed.enrichOnly) return enrich(parsed)
         // Money between the user's own accounts is a transfer, not spending or income.
         val alert = if (parsed.kind != TxnKind.TRANSFER && selfTransfer.isSelfTransfer(parsed, ownAccounts())) {
             parsed.copy(kind = TxnKind.TRANSFER)
@@ -77,21 +85,51 @@ class ExpenseEngine(
 
         return when (val match = matcher.findMatch(alert, store.all())) {
             is MatchResult.Sure -> {
-                val merged = merge(match.transaction, alert)
+                val merged = withPendingDetail(merge(match.transaction, alert))
                 store.upsert(merged)
                 IngestResult.Merged(merged)
             }
             is MatchResult.Likely -> {
-                val txn = newTransaction(alert).copy(possibleDuplicateOf = match.transaction.id)
+                val txn = withPendingDetail(newTransaction(alert).copy(possibleDuplicateOf = match.transaction.id))
                 store.upsert(txn)
                 IngestResult.Created(txn)
             }
             MatchResult.NoMatch -> {
-                val txn = newTransaction(alert)
+                val txn = withPendingDetail(newTransaction(alert))
                 store.upsert(txn)
                 IngestResult.Created(txn)
             }
         }
+    }
+
+    private fun enrich(a: ParsedAlert): IngestResult {
+        val all = store.all()
+        enricher.alreadyApplied(a, all)?.let { return IngestResult.Enriched(it) }
+        val target = enricher.findTarget(a, all) ?: run {
+            enricher.hold(a)
+            return IngestResult.Held(a.eventId)
+        }
+        val enriched = enricher.apply(target, a, categorizer::categorize)
+        store.upsert(enriched)
+        return IngestResult.Enriched(enriched)
+    }
+
+    /**
+     * Merchant payments that never got a bank alert become draft spends (low confidence, so they go to
+     * To review). Called on every ingest; the app also calls it when opened.
+     */
+    fun releaseExpiredMerchantPayments(nowMillis: Long): List<Transaction> =
+        enricher.releaseExpired(nowMillis).map { a ->
+            val txn = newTransaction(a.copy(kind = TxnKind.SPEND, confidence = minOf(a.confidence, UNCONFIRMED_MERCHANT_PAYMENT)))
+                .copy(enriched = true)
+            store.upsert(txn)
+            txn
+        }
+
+    private fun withPendingDetail(t: Transaction): Transaction {
+        if (t.enriched) return t
+        val waiting = enricher.takePendingFor(t) ?: return t
+        return enricher.apply(t, waiting, categorizer::categorize)
     }
 
     private fun ownAccounts(): Set<String> = store.all().mapNotNullTo(mutableSetOf()) { it.accountLast4 }
@@ -183,3 +221,6 @@ class ExpenseEngine(
         )
     }
 }
+
+/** A merchant said "paid" but no bank alert came: always ask the user. */
+private const val UNCONFIRMED_MERCHANT_PAYMENT = 0.6

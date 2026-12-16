@@ -17,6 +17,13 @@ import kotlinx.serialization.json.jsonPrimitive
 enum class Field { AMOUNT, ACCOUNT, COUNTERPARTY, REFERENCE, BALANCE }
 
 /**
+ * TRANSACTION: the message reports money moving (bank, card, wallet).
+ * ENRICH: a merchant's confirmation or refund notice ("Swiggy order paid", "Zepto refund processed").
+ * It never creates a transaction on its own; it names the merchant on the matching bank transaction.
+ */
+enum class TemplateRole { TRANSACTION, ENRICH }
+
+/**
  * One message format from one institution. Templates are data (JSON), so new bank formats
  * can ship without an app release. Capture groups are referenced by number, not name,
  * so the same regex works on Android, iOS (Kotlin/Native) and in the Python tools.
@@ -33,6 +40,7 @@ data class ParserTemplate(
     val groups: Map<Field, Int>,
     val confidence: Double,
     val verified: Boolean,
+    val role: TemplateRole = TemplateRole.TRANSACTION,
 )
 
 /** A message that mentions money but is not a transaction (payment request, AutoPay reminder, statement, bill due...). */
@@ -96,6 +104,7 @@ object TemplateLoader {
             groups = groups,
             confidence = confidence,
             verified = o["verified"]?.jsonPrimitive?.boolean ?: false,
+            role = o["role"]?.jsonPrimitive?.content?.let { enumOf<TemplateRole>(id, "role", it) } ?: TemplateRole.TRANSACTION,
         )
     }
 
