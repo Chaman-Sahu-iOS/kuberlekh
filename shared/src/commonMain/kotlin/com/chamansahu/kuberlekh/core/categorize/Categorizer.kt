@@ -9,6 +9,14 @@ object Categories {
     const val TRANSPORT_CAB = "transport.cab"
     const val ENTERTAINMENT_OTT = "entertainment.subscriptions"
     const val BILLS_TELECOM = "bills.telecom"
+    const val GROCERIES_DAILY = "groceries.daily"
+    const val TRANSPORT_PUBLIC = "transport.metro_bus"
+    const val TRANSPORT_FUEL = "transport.fuel"
+    const val HEALTH_MEDICAL = "health.medical"
+    const val BILLS_UTILITIES = "bills.utilities"
+    const val HOME_SERVICES = "home.services"
+    const val PERSONAL_CARE = "personal.care"
+    const val GIFTS_DONATIONS = "gifts.donations"
 }
 
 data class UserRule(val pattern: Regex, val categoryId: String)

@@ -16,7 +16,7 @@ Update it at the end of every working session (newest entry on top of the log).
 
 | Area | Status |
 | --- | --- |
-| Shared KMP core (filter, parser, matcher, categorizer, modes, masking, insights, demo data, ignore rules) | Done, 72 tests passing |
+| Shared KMP core (filter, parser, matcher, categorizer, modes, masking, insights, demo data, ignore rules) | Done, 84 tests passing |
 | Parser templates (`parser-templates/v1/templates.json`) | 109 templates (102 verified on real SMS; 37 are merchant `enrich` templates) + 48 ignore rules |
 | Corpus tools (`tools/mask_corpus.py`, `validate_templates.py`, `gen_bundled_templates.py`) | Done; mask reads `.xml`, `.adb.txt`, `.txt` |
 | Android app shell (tabs, Home, Activity + To review, Insights v1, Split + Add placeholders) | Built on Chaman's Mac, running on emulator |
@@ -59,6 +59,14 @@ python3 tools/mask_corpus.py && python3 tools/validate_templates.py corpus/maske
 Working rules: security at every step (`docs/SECURITY.md`); no permission before its feature; all money logic in `shared/` (never in UI code); amounts are integer paise; templates are JSON data, regenerate the Kotlin copy with `tools/gen_bundled_templates.py` after edits.
 
 ## Log (newest first)
+
+### 17 Dec 2026 (Add screen: keypad + voice)
+- Branch `feature/add-screen`. Add tab (blueprint S7/S8): keypad amount, Cash / UPI / Card, "What for?" note with live category suggestion, category chips, Save.
+- Voice: 🎤 opens the phone's speech service (system screen, `RecognizerIntent`, prefers offline). No microphone permission in the app, no audio handled; the recognised text only fills the fields, the user taps Save.
+- Shared `QuickEntryParser` (English, Hinglish, Hindi incl. Devanagari): "200 sabzi cash", "paid ₹1,250 for petrol by card", "do sau pachaas chai", "dedh sau auto", "डेढ़ सौ ऑटो", "2k shagun". Amount, note, category, payment mode; defaults to cash.
+- Shared `AmountKeypad` rules (2 decimals, no leading zeros, ₹9,99,99,999 max).
+- New everyday categories: fuel, medicines/doctor, electricity/gas/water, home help/repairs, salon/care, gifts/donations.
+- 84 core tests pass (12 new).
 
 ### 17 Dec 2026 (owner names)
 - Branch `feature/owner-name`. Settings screen (tap **Me** on Home): "Names on your bank accounts" — add/remove your name and family members' as banks print them. Payments to/from these names become **Own transfer** and stop counting as spend/income.
