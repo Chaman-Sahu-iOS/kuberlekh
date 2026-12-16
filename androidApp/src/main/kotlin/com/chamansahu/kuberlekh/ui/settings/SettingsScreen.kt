@@ -105,5 +105,16 @@ fun SettingsScreen(state: AppState, contentPadding: PaddingValues, onBack: () ->
                 )
             }
         }
+        item {
+            SectionCard {
+                Text("Voice entry", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text(
+                    "🎤 on the Add screen uses your phone's own speech service. KuberLekh needs no microphone " +
+                        "permission, never records audio and only receives the text, which you check before saving.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
     }
 }
