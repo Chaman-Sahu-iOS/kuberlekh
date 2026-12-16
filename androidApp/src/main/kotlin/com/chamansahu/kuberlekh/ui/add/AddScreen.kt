@@ -8,11 +8,10 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -62,9 +61,8 @@ private val KEYS = listOf(
  * Blueprint S7 + S8: keypad quick add, and voice ("200 sabzi cash").
  * Voice uses the phone's own speech service through a system screen, so the app needs no
  * microphone permission and never handles audio. Only the recognised text comes back, and it
- * only fills the fields: the user still taps Save.
+ * only fills the fields: the user still taps Save. (Privacy note shown in Settings.)
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AddScreen(state: AppState, contentPadding: PaddingValues, onDone: () -> Unit) {
     var amountText by rememberSaveable { mutableStateOf("") }
@@ -86,81 +84,97 @@ fun AddScreen(state: AppState, contentPadding: PaddingValues, onDone: () -> Unit
     }
 
     val voice = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        if (result.resultCode != Activity.RESULT_OK) return@rememberLauncherForActivityResult
-        val text = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull() ?: return@rememberLauncherForActivityResult
+        val text = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        if (result.resultCode != Activity.RESULT_OK || text.isNullOrBlank()) {
+            voiceError = "Didn't catch that. Try again, or use the keypad."
+            return@rememberLauncherForActivityResult
+        }
         heard = text
         voiceError = null
         applyText(text)
     }
 
+    // Layout: the top part scrolls if needed; keypad, Speak and Save are always visible at the bottom.
     Column(
         Modifier
             .fillMaxSize()
             .padding(contentPadding)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text("Add a spend", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Add a spend", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                MODES.forEach { (m, label) ->
+                    FilterChip(
+                        selected = mode == m,
+                        onClick = { modeName = m.name },
+                        label = { Text(label) },
+                        modifier = Modifier.padding(start = 6.dp),
+                    )
+                }
+            }
 
-        // Amount
-        Text(
-            "₹ " + amountText.ifEmpty { "0" },
-            modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Amount ${amountText.ifEmpty { "0" }} rupees" },
-            style = MaterialTheme.typography.displayMedium,
-            fontWeight = FontWeight.ExtraBold,
-            color = if (amount == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onBackground,
-        )
+            Text(
+                "₹ " + amountText.ifEmpty { "0" },
+                modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Amount ${amountText.ifEmpty { "0" }} rupees" },
+                style = MaterialTheme.typography.displaySmall,
+                fontWeight = FontWeight.ExtraBold,
+                color = if (amount == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onBackground,
+            )
+            heard?.let {
+                Text("Heard: “$it”", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            voiceError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
 
-        heard?.let {
-            Text("Heard: “$it”", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        voiceError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+            OutlinedTextField(
+                value = note,
+                onValueChange = { v ->
+                    note = v.take(40)
+                    // Suggest a category from the words until the user picks one themselves.
+                    if (!categoryPicked) categoryId = state.parseQuickEntry(note).categoryId
+                },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text("What for?") },
+                placeholder = { Text("e.g. sabzi, auto, chai") },
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+            )
 
-        // Paid with
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            MODES.forEach { (m, label) ->
-                FilterChip(selected = mode == m, onClick = { modeName = m.name }, label = { Text(label) })
+            // One swipeable row of categories; the chosen or suggested one comes first.
+            val categories = CategoryCatalog.all
+                .filter { it.id != CategoryCatalog.UNCATEGORISED }
+                .sortedByDescending { it.id == categoryId }
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                categories.forEach { c ->
+                    FilterChip(
+                        selected = categoryId == c.id,
+                        onClick = {
+                            categoryId = if (categoryId == c.id) null else c.id
+                            categoryPicked = true
+                        },
+                        label = { Text(c.name.substringAfter("› ")) },
+                        leadingIcon = { Dot(AppColors.group(c.group)) },
+                    )
+                }
             }
         }
 
-        OutlinedTextField(
-            value = note,
-            onValueChange = { v ->
-                note = v.take(40)
-                // Suggest a category from the words until the user picks one themselves.
-                if (!categoryPicked) categoryId = state.parseQuickEntry(note).categoryId
-            },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-            label = { Text("What for?") },
-            placeholder = { Text("e.g. sabzi, auto, chai") },
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-        )
-
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            CategoryCatalog.all.filter { it.id != CategoryCatalog.UNCATEGORISED }.forEach { c ->
-                FilterChip(
-                    selected = categoryId == c.id,
-                    onClick = {
-                        categoryId = if (categoryId == c.id) null else c.id
-                        categoryPicked = true
-                    },
-                    label = { Text(c.name.substringAfter("› ")) },
-                    leadingIcon = { Dot(AppColors.group(c.group)) },
-                )
-            }
-        }
-
-        // Keypad
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Always visible: keypad + actions.
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             KEYS.forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     row.forEach { key ->
                         Box(
                             Modifier
                                 .weight(1f)
-                                .height(52.dp)
+                                .height(48.dp)
                                 .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(12.dp))
                                 .clickable(onClickLabel = if (key == AmountKeypad.BACKSPACE) "Delete" else key) {
                                     amountText = AmountKeypad.press(amountText, key)
@@ -180,15 +194,16 @@ fun AddScreen(state: AppState, contentPadding: PaddingValues, onDone: () -> Unit
                     val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                         .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                         .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN")
-                        .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+                        .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
                         .putExtra(RecognizerIntent.EXTRA_PROMPT, "Say amount and what for, e.g. “200 sabzi cash”")
+                    voiceError = null
                     try {
                         voice.launch(intent)
                     } catch (e: ActivityNotFoundException) {
                         voiceError = "Voice input isn't available on this phone. Use the keypad."
                     }
                 },
-                modifier = Modifier.weight(1f).height(52.dp),
+                modifier = Modifier.weight(1f).height(50.dp),
             ) { Text("🎤  Speak") }
             Button(
                 onClick = {
@@ -199,13 +214,8 @@ fun AddScreen(state: AppState, contentPadding: PaddingValues, onDone: () -> Unit
                     onDone()
                 },
                 enabled = amount != null,
-                modifier = Modifier.weight(1f).height(52.dp),
+                modifier = Modifier.weight(1f).height(50.dp),
             ) { Text("Save") }
         }
-        Text(
-            "Voice uses your phone's speech service; KuberLekh gets only the text and never records audio.",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }
