@@ -36,6 +36,7 @@ Update it at the end of every working session (newest entry on top of the log).
 
 ## Open items / blockers
 
+- **Chaman (reminder set for 19 Dec):** buy kuberlekh.com + kuberlekh.in; run IP India trademark search for classes 9 and 36 (Kuber Accounting exists).
 - Git identity is not configured in Claude's sandbox, so Claude stages but Chaman commits from his Mac.
 - Masked corpus (`corpus/masked/messages.jsonl`) stays only on the Mac (git-ignored); it still contains counterparty names and amounts.
 - AGP/Kotlin versions pinned to mid-2025 (`gradle/libs.versions.toml`); Android Studio may suggest upgrades. Upgrade together, then re-run tests.
@@ -62,7 +63,8 @@ Working rules: security at every step (`docs/SECURITY.md`); no permission before
 ### 16 Dec 2026 (rename)
 - App renamed **Guptlekh → KuberLekh**. Play Store: no results for "kuberlekh"; kuberlekh.com and kuberlekh.in were free on 16 Dec 2026. KuberBook rejected (kuberbook.com / .in taken, many "Kuber" money apps).
 - Renamed on branch `chore/rename-kuberlekh`: packages `com.chamansahu.kuberlekh`, app id, `KuberLekhApp`, `KuberLekhTheme`, `Theme.KuberLekh`, iOS target + framework `KuberLekhCore`, docs. 54 tests still pass.
-- Still to do by Chaman: rename the GitHub repo and local folder, delete the old generated `iosApp/Guptlekh.xcodeproj`, uninstall the old app from the emulator (same id changes, so both would show).
+- Chaman renamed the local folder to `~/Personal/Git/kuberlekh`. After the move, Gradle failed on stale build output from the old path; fixed by `./gradlew --stop` and deleting `build/`, `shared/build/`, `androidApp/build/`, `.gradle/`, `.kotlin/`. KuberLekh now builds and runs on the emulator.
+- Still to check: GitHub repo renamed to `kuberlekh` and remote URL updated.
 
 ### 16 Dec 2026 (templates on real data)
 - Exported Chaman's bank SMS via ADB (8,280 messages); masked on the Mac: 2,858 money messages kept, 282 OTPs and 5,023 non-money dropped. Raw export deleted afterwards.
