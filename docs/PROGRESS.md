@@ -16,7 +16,7 @@ Update it at the end of every working session (newest entry on top of the log).
 
 | Area | Status |
 | --- | --- |
-| Shared KMP core (filter, parser, matcher, categorizer, modes, masking, insights, demo data, ignore rules) | Done, 70 tests passing |
+| Shared KMP core (filter, parser, matcher, categorizer, modes, masking, insights, demo data, ignore rules) | Done, 72 tests passing |
 | Parser templates (`parser-templates/v1/templates.json`) | 109 templates (102 verified on real SMS; 37 are merchant `enrich` templates) + 48 ignore rules |
 | Corpus tools (`tools/mask_corpus.py`, `validate_templates.py`, `gen_bundled_templates.py`) | Done; mask reads `.xml`, `.adb.txt`, `.txt` |
 | Android app shell (tabs, Home, Activity + To review, Insights v1, Split + Add placeholders) | Built on Chaman's Mac, running on emulator |
@@ -29,7 +29,7 @@ Update it at the end of every working session (newest entry on top of the log).
 
 1. **Chaman:** commit the `.gitignore` tightening (staged), open a PR from `setup/core-scaffold` to `main`.
 2. **Chaman:** commit the template work (staged). Export SMS from other family phones the same way when possible; send the bank / card / UPI app list per family member.
-3. **Claude:** Settings/onboarding field "Your name as banks print it" (on-device only) feeding `SelfTransferDetector`; merchant aliases (BUNDL TECHNOLOGIES → Swiggy, etc.).
+3. **Claude:** merchant aliases (BUNDL TECHNOLOGIES → Swiggy, etc.); ask for names during onboarding (S2) too.
 4. **Claude:** Add screen: keypad quick add + voice capture (blueprint S7, S8).
 5. **Claude:** 2-day storage spike: SQLDelight + SQLCipher on Android and iOS (fallback: iOS Data Protection).
 6. Then Phase 1 capture: Android SMS receiver + 6-month backfill, NotificationListenerService, access-mode onboarding (S2).
@@ -59,6 +59,12 @@ python3 tools/mask_corpus.py && python3 tools/validate_templates.py corpus/maske
 Working rules: security at every step (`docs/SECURITY.md`); no permission before its feature; all money logic in `shared/` (never in UI code); amounts are integer paise; templates are JSON data, regenerate the Kotlin copy with `tools/gen_bundled_templates.py` after edits.
 
 ## Log (newest first)
+
+### 17 Dec 2026 (owner names)
+- Branch `feature/owner-name`. Settings screen (tap **Me** on Home): "Names on your bank accounts" — add/remove your name and family members' as banks print them. Payments to/from these names become **Own transfer** and stop counting as spend/income.
+- Saving re-marks existing *unconfirmed* matches as transfers (confirmed ones are left alone) and new alerts use the names.
+- Names are stored only on the phone: AES-256-GCM, key in the Android Keystore (`data/SecureSettings.kt`). Added to the controls table in SECURITY.md.
+- 72 core tests pass (2 new). Android UI not compiled in Claude's sandbox; build on the Mac.
 
 ### 17 Dec 2026 (merchant messages)
 - Branch `feature/merchant-enrich` (on top of `feature/sms-gate1`). New template `role: "enrich"`: merchant SMS (Swiggy, Zepto, Zomato, Meesho, Myntra, Flipkart, IRCTC, Indane, Airtel, PayU, Apollo, JioHotstar...) never create a transaction; they name the matching bank one (same amount + direction; payments within 6 h, refunds within 10 days). A UPI credit named by a merchant refund becomes kind REFUND, so it reduces spend.

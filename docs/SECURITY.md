@@ -24,6 +24,7 @@ and every phase ends with a security gate. If a change can't meet a rule here, s
 | Raw storage | Stolen phone, backups | SQLCipher DB, key in Keystore/Keychain (this device only); backups disabled; raw text deleted 90 days after parsing | Phase 1 (`androidApp` manifest already disables backup) |
 | Parsing / LLM | Data leak, prompt injection via crafted SMS | Templates first; LLM only for unmatched, masked, opt-in; strict JSON schema | `Masker.kt`, Phase 1 proxy |
 | Templates | Malicious remote template update | Loader validates shape; remote updates must be signature-checked before `TemplateLoader.parse` | `ParserTemplate.kt`, Phase 1 |
+| Settings (your names) | Names reveal identity if the phone is read | AES-256-GCM with a non-exportable Android Keystore key; app-private prefs; backups off; never logged or uploaded | `androidApp/.../data/SecureSettings.kt` |
 | App screens | Shoulder surfing, screenshots | Biometric lock (Phase 1); `FLAG_SECURE` on Android; blur in iOS app switcher | `MainActivity.kt`, `ContentView.swift` |
 | Email | Over-broad Gmail access | Read-only scope, sender-filtered queries, tokens in Keystore/Keychain, disconnect revokes | Phase 1 |
 | Sync / backend | Server breach, cross-user reads | Client-side encryption, ciphertext-only server, Supabase row-level security | Phase 2 |

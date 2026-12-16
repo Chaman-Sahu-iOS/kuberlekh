@@ -7,6 +7,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import com.chamansahu.kuberlekh.core.ExpenseEngine
 import com.chamansahu.kuberlekh.core.demo.DemoData
+import com.chamansahu.kuberlekh.data.SecureSettings
 import com.chamansahu.kuberlekh.ui.AppState
 import com.chamansahu.kuberlekh.ui.KuberLekhApp
 import com.chamansahu.kuberlekh.ui.theme.KuberLekhTheme
@@ -22,8 +23,12 @@ class MainActivity : ComponentActivity() {
         val now = System.currentTimeMillis()
         val offsetMinutes = TimeZone.getDefault().getOffset(now) / 60_000
         // Demo data until capture + storage land. Every sample runs through the real engine pipeline.
-        val engine = ExpenseEngine().also { DemoData.seed(it, now, offsetMinutes) }
-        val state = AppState(engine, offsetMinutes)
+        val settings = SecureSettings(applicationContext)
+        val engine = ExpenseEngine().also {
+            it.setOwnerNames(settings.ownerNames())
+            DemoData.seed(it, now, offsetMinutes)
+        }
+        val state = AppState(engine, offsetMinutes, settings)
 
         setContent {
             KuberLekhTheme { KuberLekhApp(state) }

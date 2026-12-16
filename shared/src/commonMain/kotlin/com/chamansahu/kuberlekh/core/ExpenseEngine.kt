@@ -61,7 +61,7 @@ class ExpenseEngine(
     private val filter: AlertFilter = AlertFilter.default(),
     private val matcher: DuplicateMatcher = DuplicateMatcher(),
     private val categorizer: Categorizer = Categorizer(),
-    private val selfTransfer: SelfTransferDetector = SelfTransferDetector(),
+    private var selfTransfer: SelfTransferDetector = SelfTransferDetector(),
     private val enricher: Enricher = Enricher(),
     private val store: TransactionStore = InMemoryTransactionStore(),
     private val ids: IdGenerator = IdGenerator { Uuid.random().toString() },
@@ -133,6 +133,25 @@ class ExpenseEngine(
     }
 
     private fun ownAccounts(): Set<String> = store.all().mapNotNullTo(mutableSetOf()) { it.accountLast4 }
+
+    /**
+     * The user's names as banks print them (Settings). Applies to new alerts, and re-marks existing
+     * unconfirmed spends/income paid to or from these names as transfers. Returns how many changed.
+     * Transactions the user already confirmed are left as they are.
+     */
+    fun setOwnerNames(names: Collection<String>): Int {
+        selfTransfer = SelfTransferDetector(SelfTransferDetector.cleanNames(names))
+        val own = ownAccounts()
+        var changed = 0
+        for (t in store.all()) {
+            if (t.status != TxnStatus.DRAFT) continue
+            if (selfTransfer.isSelfTransfer(t.kind, t.merchant, t.accountLast4, own)) {
+                store.upsert(t.copy(kind = TxnKind.TRANSFER))
+                changed++
+            }
+        }
+        return changed
+    }
 
     /** Cash and other manual entries (keypad or voice). The user typed it, so it is confirmed. */
     fun addManual(amount: Money, merchant: String, mode: PaymentMode, occurredAtMillis: Long, categoryId: String? = null): Transaction {

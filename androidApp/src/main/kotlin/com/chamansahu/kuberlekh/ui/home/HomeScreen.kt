@@ -39,7 +39,13 @@ import com.chamansahu.kuberlekh.ui.theme.AppColors
 import com.chamansahu.kuberlekh.ui.timeOf
 
 @Composable
-fun HomeScreen(state: AppState, contentPadding: PaddingValues, onOpenReview: () -> Unit, onOpenInsights: () -> Unit) {
+fun HomeScreen(
+    state: AppState,
+    contentPadding: PaddingValues,
+    onOpenReview: () -> Unit,
+    onOpenInsights: () -> Unit,
+    onOpenSettings: () -> Unit,
+) {
     val version = state.version
     val s = remember(version) { state.home() }
 
@@ -52,7 +58,7 @@ fun HomeScreen(state: AppState, contentPadding: PaddingValues, onOpenReview: () 
         ),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item { Header(s, onOpenInsights) }
+        item { Header(s, onOpenInsights, onOpenSettings) }
         item { DailyBars(s) }
         if (s.toReviewCount > 0) item { ReviewBanner(s.toReviewCount, onOpenReview) }
         if (s.topGroups.isNotEmpty()) item {
@@ -78,7 +84,7 @@ fun HomeScreen(state: AppState, contentPadding: PaddingValues, onOpenReview: () 
 }
 
 @Composable
-private fun Header(s: HomeSummary, onOpenInsights: () -> Unit) {
+private fun Header(s: HomeSummary, onOpenInsights: () -> Unit, onOpenSettings: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).clickable(onClick = onOpenInsights)) {
@@ -86,7 +92,10 @@ private fun Header(s: HomeSummary, onOpenInsights: () -> Unit) {
                 Text(s.total.format(), style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.ExtraBold)
             }
             Box(
-                Modifier.size(36.dp).background(MaterialTheme.colorScheme.onBackground, CircleShape),
+                Modifier
+                    .size(36.dp)
+                    .background(MaterialTheme.colorScheme.onBackground, CircleShape)
+                    .clickable(onClickLabel = "Open settings", onClick = onOpenSettings),
                 contentAlignment = Alignment.Center,
             ) {
                 Text("Me", color = MaterialTheme.colorScheme.background, style = MaterialTheme.typography.labelMedium)

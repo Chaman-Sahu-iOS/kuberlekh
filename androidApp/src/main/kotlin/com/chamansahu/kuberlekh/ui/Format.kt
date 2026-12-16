@@ -2,6 +2,7 @@ package com.chamansahu.kuberlekh.ui
 
 import com.chamansahu.kuberlekh.core.model.PaymentMode
 import com.chamansahu.kuberlekh.core.model.Transaction
+import com.chamansahu.kuberlekh.core.model.TxnKind
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -23,7 +24,11 @@ fun prettyMerchant(raw: String?): String {
     }
 }
 
-fun paidWith(t: Transaction): String = when (t.mode) {
+/** Transfers between your own accounts are labelled so they don't read as spending. */
+fun paidWith(t: Transaction): String =
+    if (t.kind == TxnKind.TRANSFER) "Own transfer · ${modeLabel(t)}" else modeLabel(t)
+
+private fun modeLabel(t: Transaction): String = when (t.mode) {
     PaymentMode.CREDIT_CARD -> "Card ··${t.accountLast4 ?: "—"}"
     PaymentMode.DEBIT_CARD -> "Debit ··${t.accountLast4 ?: "—"}"
     PaymentMode.UPI -> if (t.accountLast4 != null) "UPI · A/c ··${t.accountLast4}" else "UPI"
