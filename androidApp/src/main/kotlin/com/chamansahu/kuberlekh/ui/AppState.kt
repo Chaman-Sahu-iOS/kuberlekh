@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import com.chamansahu.kuberlekh.core.ExpenseEngine
+import com.chamansahu.kuberlekh.core.demo.DemoData
 import com.chamansahu.kuberlekh.core.insights.HomeSummary
 import com.chamansahu.kuberlekh.core.insights.Insights
 import com.chamansahu.kuberlekh.core.model.Money
@@ -22,6 +23,8 @@ class AppState(
     private val engine: ExpenseEngine,
     private val offsetMinutes: Int,
     private val settings: SecureSettings,
+    /** Debug builds only: shows "Add sample data" in Settings. */
+    val canAddSampleData: Boolean = false,
 ) {
     var version by mutableIntStateOf(0)
         private set
@@ -55,6 +58,11 @@ class AppState(
         version++
         return changed
     }
+
+    fun addSampleData() = change { DemoData.seed(engine, now(), offsetMinutes) }
+
+    /** Deletes every transaction on this phone. Settings (your names) are kept. */
+    fun deleteAllData() = change { engine.deleteAllData() }
 
     private fun change(block: () -> Any?) {
         block()

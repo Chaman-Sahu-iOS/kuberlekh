@@ -35,11 +35,13 @@ sealed interface IngestResult {
     data class Held(val eventId: String) : IngestResult
 }
 
-/** Storage boundary. In-memory now; SQLDelight + SQLCipher implementation comes after the week-1 spike. */
+/** Storage boundary. Apps use `storage.SqlTransactionStore` (encrypted on Android); tests use the in-memory one. */
 interface TransactionStore {
     fun all(): List<Transaction>
     fun get(id: String): Transaction?
     fun upsert(txn: Transaction)
+    /** Deletes everything ("Delete all data" in Settings). */
+    fun clear()
 }
 
 class InMemoryTransactionStore : TransactionStore {
@@ -47,6 +49,7 @@ class InMemoryTransactionStore : TransactionStore {
     override fun all() = items.values.toList()
     override fun get(id: String) = items[id]
     override fun upsert(txn: Transaction) { items[txn.id] = txn }
+    override fun clear() = items.clear()
 }
 
 fun interface IdGenerator { fun next(): String }
@@ -189,6 +192,12 @@ class ExpenseEngine(
 
     private fun update(id: String, change: (Transaction) -> Transaction): Transaction? =
         store.get(id)?.let(change)?.also(store::upsert)
+
+    /** Wipes every transaction on this device. Settings asks the user to confirm first. */
+    fun deleteAllData() {
+        store.clear()
+        enricher.clear()
+    }
 
     fun transactions(): List<Transaction> = store.all().sortedByDescending { it.occurredAtMillis }
 

@@ -21,7 +21,7 @@ and every phase ends with a security gate. If a change can't meet a rule here, s
 | Step | Threat | Control | Where |
 | --- | --- | --- | --- |
 | Capture | OTPs, chats, unrelated apps collected | DLT-header SMS only (no phone numbers), app/email allowlists, OTP + promo drop before storage | `shared/.../parse/AlertFilter.kt` |
-| Raw storage | Stolen phone, backups | SQLCipher DB, key in Keystore/Keychain (this device only); backups disabled; raw text deleted 90 days after parsing | Phase 1 (`androidApp` manifest already disables backup) |
+| Storage | Stolen phone, backups, copied DB file | Android: SQLCipher (AES-256) database; random 32-byte passphrase wrapped by a non-exportable Keystore key; backups disabled; no raw message text stored (parsed fields only). iOS: Keychain + Data Protection (to do) | `androidApp/.../data/EncryptedDatabase.kt`, `shared/.../storage/SqlTransactionStore.kt` |
 | Parsing / LLM | Data leak, prompt injection via crafted SMS | Templates first; LLM only for unmatched, masked, opt-in; strict JSON schema | `Masker.kt`, Phase 1 proxy |
 | Templates | Malicious remote template update | Loader validates shape; remote updates must be signature-checked before `TemplateLoader.parse` | `ParserTemplate.kt`, Phase 1 |
 | Settings (your names) | Names reveal identity if the phone is read | AES-256-GCM with a non-exportable Android Keystore key; app-private prefs; backups off; never logged or uploaded | `androidApp/.../data/SecureSettings.kt` |

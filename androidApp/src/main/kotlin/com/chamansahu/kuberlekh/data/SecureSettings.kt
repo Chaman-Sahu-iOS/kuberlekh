@@ -5,18 +5,18 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import java.security.KeyStore
+import java.security.SecureRandom
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * Small personal settings (the user's names as banks print them).
+ * Small personal settings (the user's names as banks print them) and the database passphrase.
  *
  * SECURITY: values are encrypted with AES-256-GCM using a key that lives in the Android Keystore
  * (never leaves the device, cannot be exported). Ciphertext sits in app-private SharedPreferences,
  * and backups are disabled in the manifest. Nothing here is logged or uploaded.
- * Moves into the SQLCipher database once the storage spike lands.
  */
 class SecureSettings(context: Context) {
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -26,6 +26,24 @@ class SecureSettings(context: Context) {
 
     fun setOwnerNames(names: List<String>) {
         prefs.edit().putString(KEY_OWNER_NAMES, encrypt(names.joinToString("\n"))).apply()
+    }
+
+    /**
+     * Passphrase for the SQLCipher database: 32 random bytes, created once, kept wrapped by the
+     * Keystore key above. Returns null if a stored key exists but can no longer be unwrapped
+     * (Keystore reset); the caller then has to start a fresh database.
+     */
+    fun databaseKey(): ByteArray? {
+        val stored = prefs.getString(KEY_DB, null)
+        if (stored != null) return decrypt(stored)?.let { Base64.decode(it, Base64.NO_WRAP) }
+        val fresh = ByteArray(32).also { SecureRandom().nextBytes(it) }
+        prefs.edit().putString(KEY_DB, encrypt(Base64.encodeToString(fresh, Base64.NO_WRAP))).commit()
+        return fresh
+    }
+
+    /** Forgets the database key (used only when starting a fresh database). */
+    fun resetDatabaseKey() {
+        prefs.edit().remove(KEY_DB).commit()
     }
 
     private fun encrypt(plain: String): String {
@@ -63,6 +81,7 @@ class SecureSettings(context: Context) {
     private companion object {
         const val PREFS = "kuberlekh_secure_settings"
         const val KEY_OWNER_NAMES = "owner_names"
+        const val KEY_DB = "db_key"
         const val KEYSTORE = "AndroidKeyStore"
         const val KEY_ALIAS = "kuberlekh_settings_v1"
         const val TRANSFORMATION = "AES/GCM/NoPadding"

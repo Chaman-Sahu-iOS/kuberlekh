@@ -9,7 +9,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -34,6 +36,24 @@ fun SettingsScreen(state: AppState, contentPadding: PaddingValues, onBack: () ->
     var names by remember { mutableStateOf(state.ownerNames()) }
     var input by remember { mutableStateOf("") }
     var message by remember { mutableStateOf<String?>(null) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    var dataMessage by remember { mutableStateOf<String?>(null) }
+
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Delete all data?") },
+            text = { Text("Every transaction on this phone will be deleted. This can't be undone. Your names in Settings are kept.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    state.deleteAllData()
+                    confirmDelete = false
+                    dataMessage = "All transactions deleted"
+                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
+        )
+    }
 
     fun save(newNames: List<String>) {
         val changed = state.saveOwnerNames(newNames)
@@ -103,6 +123,25 @@ fun SettingsScreen(state: AppState, contentPadding: PaddingValues, onBack: () ->
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+        }
+        item {
+            SectionCard {
+                Text("Your data", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text(
+                    "Transactions are kept only on this phone, in a database encrypted with a key from the Android Keystore.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (state.canAddSampleData) {
+                    OutlinedButton(onClick = { state.addSampleData(); dataMessage = "Sample data added" }) {
+                        Text("Add sample data (testing)")
+                    }
+                }
+                OutlinedButton(onClick = { confirmDelete = true }) {
+                    Text("Delete all data", color = MaterialTheme.colorScheme.error)
+                }
+                dataMessage?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary) }
             }
         }
         item {
