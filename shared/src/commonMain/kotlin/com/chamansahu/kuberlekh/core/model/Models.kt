@@ -69,6 +69,8 @@ data class ParsedAlert(
     val balance: Money?,
     val occurredAtMillis: Long,
     val confidence: Double,
+    /** From a merchant message: only adds detail to a matching transaction. */
+    val enrichOnly: Boolean = false,
 )
 
 /** One real money movement, however many alerts reported it. */
@@ -94,6 +96,8 @@ data class Transaction(
     val possibleDuplicateOf: String? = null,
     /** Reserved for Phase 2 split-with-friends. */
     val splitId: String? = null,
+    /** A merchant message (order paid / refund processed) has already named this transaction. */
+    val enriched: Boolean = false,
 ) {
     /** Only spends need a category; money coming in, transfers and card bill payments never ask "who is this?". */
     val needsReview: Boolean

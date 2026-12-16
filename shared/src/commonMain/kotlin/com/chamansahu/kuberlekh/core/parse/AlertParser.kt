@@ -25,11 +25,14 @@ class AlertParser(templates: List<ParserTemplate>) {
                 kind = t.kind,
                 mode = t.mode,
                 accountLast4 = group(Field.ACCOUNT)?.filter { it.isDigit() }?.takeLast(4)?.takeIf { it.length == 4 },
-                counterparty = group(Field.COUNTERPARTY)?.let(::cleanCounterparty),
+                // Merchant messages often don't repeat their own name: fall back to the institution ("Swiggy").
+                counterparty = group(Field.COUNTERPARTY)?.let(::cleanCounterparty)
+                    ?: t.institution.takeIf { t.role == TemplateRole.ENRICH },
                 reference = group(Field.REFERENCE),
                 balance = group(Field.BALANCE)?.let(AmountParser::parse),
                 occurredAtMillis = event.receivedAtMillis,
                 confidence = t.confidence,
+                enrichOnly = t.role == TemplateRole.ENRICH,
             )
         }
         return null

@@ -10,7 +10,8 @@ object AmountParser {
         val cleaned = raw.trim()
             .removePrefix("Rs.").removePrefix("Rs").removePrefix("INR").removePrefix("₹")
             .trim()
-            .trimEnd('.')
+            .trimEnd('.', ',') // "Rs 675, against" captures "675,"
+            .trim()
         if (cleaned.isEmpty() || !valid.matches(cleaned)) return null
         val noCommas = cleaned.replace(",", "")
         val parts = noCommas.split('.')

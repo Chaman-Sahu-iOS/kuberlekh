@@ -1220,6 +1220,603 @@ internal const val BUNDLED_TEMPLATES_JSON: String = """{
       },
       "confidence": 0.85,
       "verified": true
+    },
+    {
+      "id": "swiggy.order.paid",
+      "institution": "Swiggy",
+      "source": "SMS",
+      "sender": "^[A-Z]{2}-SWIGGY",
+      "pattern": "Your Swiggy Order\\s*#?\\d+\\s+of (?:Rs\\.?|INR|₹)\\s?([\\d,]+(?:\\.\\d{1,2})?)\\s+was successfully paid",
+      "direction": "DEBIT",
+      "kind": "SPEND",
+      "mode": "UNKNOWN",
+      "groups": {
+        "amount": 1
+      },
+      "confidence": 0.85,
+      "verified": true,
+      "role": "enrich"
+    },
+    {
+      "id": "swiggy.refund",
+      "institution": "Swiggy",
+      "source": "SMS",
+      "sender": "^[A-Z]{2}-SWIGGY",
+      "pattern": "refund reference number for (?:Rs\\.?|INR|₹)\\s?([\\d,]+(?:\\.\\d{1,2})?)\\s+is",
+      "direction": "CREDIT",
+      "kind": "REFUND",
+      "mode": "UNKNOWN",
+      "groups": {
+        "amount": 1
+      },
+      "confidence": 0.85,
+      "verified": true,
+      "role": "enrich"
+    },
+    {
+      "id": "zepto.refund",
+      "institution": "Zepto",
+      "source": "SMS",
+      "sender": "^[A-Z]{2}-ZEPTO",
+      "pattern": "refund of (?:Rs\\.?|INR|₹)\\s?([\\d,]+(?:\\.\\d{1,2})?)\\s+(?:has been processed )?for your Zepto order",
+      "direction": "CREDIT",
+      "kind": "REFUND",
+      "mode": "UNKNOWN",
+      "groups": {
+        "amount": 1
+      },
+      "confidence": 0.85,
+      "verified": true,
+      "role": "enrich"
+    },
+    {
+      "id": "meesho.refund",
+      "institution": "Meesho",
+      "source": "SMS",
+      "sender": "^[A-Z]{2}-ME+SHO",
+      "pattern": "Refund for .{1,60}? of (?:Rs\\.?|INR|₹)\\s?([\\d,]+(?:\\.\\d{1,2})?)\\s+is successfully processed",
+      "direction": "CREDIT",
+      "kind": "REFUND",
+      "mode": "UNKNOWN",
+      "groups": {
+        "amount": 1
+      },
+      "confidence": 0.85,
+      "verified": true,
+      "role": "enrich"
+    },
+    {
+      "id": "zomato.refund",
+      "institution": "Zomato",
+      "source": "SMS",
+      "sender": "^[A-Z]{2}-ZOMATO",
+      "pattern": "Refund of (?:Rs\\.?|INR|₹)\\s?([\\d,]+(?:\\.\\d{1,2})?)\\s+for your Zomato order",
+      "direction": "CREDIT",
+      "kind": "REFUND",
+      "mode": "UNKNOWN",
+      "groups": {
+        "amount": 1
+      },
+      "confidence": 0.85,
+      "verified": true,
+      "role": "enrich"
+    },
+    {
+      "id": "myntra.refund",
+      "institution": "Myntra",
+      "source": "SMS",
+      "sender": "^[A-Z]{2}-MYNTRA",
+      "pattern": "(?:refund amount is|Refund Initiated:)\\s*(?:Rs\\.?|INR|₹)\\s?([\\d,]+(?:\\.\\d{1,2})?)",
+      "direction": "CREDIT",
+      "kind": "REFUND",
+      "mode": "UNKNOWN",
+      "groups": {
+        "amount": 1
+      },
+      "confidence": 0.85,
+      "verified": true,
+      "role": "enrich"
+    },
+    {
+      "id": "flipkart.refund",
+      "institution": "Flipkart",
+      "source": "SMS",
+      "sender": "^[A-Z]{2}-FLPKRT",
+      "pattern": "Flipkart Refund Update:\\s*([\\d,]+(?:\\.\\d{1,2})?)\\s+charged for .+? will be reversed",
+      "direction": "CREDIT",
+      "kind": "REFUND",
+      "mode": "UNKNOWN",
+      "groups": {
+        "amount": 1
+      },
+      "confidence": 0.85,
+      "verified": true,
+      "role": "enrich"
+    },
+    {
+      "id": "payu.refund",
+      "institution": "PayU",
+      "source": "SMS",
+      "sender": "^[A-Z]{2}-PAYU",
+      "pattern": "processed a refund of (?:Rs\\.?|INR|₹)\\s?([\\d,]+(?:\\.\\d{1,2})?)\\s+of\\s+(.+?)\\s+with\\s+\\d",
+      "direction": "CREDIT",
+      "kind": "REFUND",
+      "mode": "UNKNOWN",
+      "groups": {
+        "amount": 1,
+        "counterparty": 2
+      },
+      "confidence": 0.85,
+      "verified": true,
+      "role": "enrich"
+    },
+    {
+      "id": "ownly.refund",
+      "institution": "Ownly",
+      "source": "SMS",
+      "sender": "^[A-Z]{2}-CTRLX",
+      "pattern": "refund of (?:Rs\\.?|INR|₹)\\s?([\\d,]+(?:\\.\\d{1,2})?)\\s+for your Ownly Order",
+      "direction": "CREDIT",
+      "kind": "REFUND",
+      "mode": "UNKNOWN",
+      "groups": {
+        "amount": 1
+      },
+      "confidence": 0.85,
+      "verified": true,
+      "role": "enrich"
+    },
+    {
+      "id": "policybazaar.refund",
+      "institution": "Policybazaar",
+      "source": "SMS",
+      "sender": "^[A-Z]{2}-POLBAZ",
+      "pattern": "Refund of (?:Rs\\.?|INR|₹)\\s?([\\d,]+(?:\\.\\d{1,2})?)\\s+initiated for your",
+      "direction": "CREDIT",
+      "kind": "REFUND",
+      "mode": "UNKNOWN",
+      "groups": {
+        "amount": 1
+      },
+      "confidence": 0.85,
+      "verified": true,
+      "role": "enrich"
+    },
+    {
+      "id": "irctc.refund",
+      "institution": "IRCTC",
+      "source": "SMS",
+      "sender": "^[A-Z]{2}-IRCTC",
+      "pattern": "ticket cancelled\\.\\s*Amt\\s+([\\d,]+(?:\\.\\d{1,2})?)\\s+will be refunded",
+      "direction": "CREDIT",
+      "kind": "REFUND",
+      "mode": "UNKNOWN",
+      "groups": {
+        "amount": 1
+      },
+      "confidence": 0.85,
+      "verified": true,
+      "role": "enrich"
+    },
+    {
+      "id": "momsco.refund",
+      "institution": "The Moms Co",
+      "source": "SMS",
+      "sender": "^[A-Z]{2}-MOMSCO",
+      "pattern": "(?:Rs\\.?|INR|₹)\\s?([\\d,]+(?:\\.\\d{1,2})?)\\s+has been refunded back Into Your acc",
+      "direction": "CREDIT",
+      "kind": "REFUND",
+      "mode": "UNKNOWN",
+      "groups": {
+        "amount": 1
+      },
+      "confidence": 0.85,
+      "verified": true,
+      "role": "enrich"
+    },
+    {
+      "id": "countrydelight.refund",
+      "institution": "Country Delight",
+      "source": "SMS",
+      "sender": "^[A-Z]{2}-CDMILK",
+      "pattern": "refund request of (?:Rs\\.?|INR|₹)\\s?([\\d,]+(?:\\.\\d{1,2})?)\\s+Amount will be credited back",
+      "direction": "CREDIT",
+      "kind": "REFUND",
+      "mode": "UNKNOWN",
+      "groups": {
+        "amount": 1
+      },
+      "confidence": 0.85,
+      "verified": true,
+      "role": "enrich"
+    },
+    {
+      "id": "indane.paid",
+      "institution": "Indane Gas",
+      "source": "SMS",
+      "sender": "^[A-Z]{2}-INDANE",
+      "pattern": "online payment of (?:Rs\\.?|INR|₹)\\s?([\\d,]+(?:\\.\\d{1,2})?),?\\s+against Order no",
+      "direction": "DEBIT",
+      "kind": "SPEND",
+      "mode": "UNKNOWN",
+      "groups": {
+        "amount": 1
+      },
+      "confidence": 0.85,
+      "verified": true,
+      "role": "enrich"
+    },
+    {
+      "id": "airtel.paid",
+      "institution": "Airtel",
+      "source": "SMS",
+      "sender": "^[A-Z]{2}-AIR[A-Z]+",
+      "pattern": "received a payment of (?:Rs\\.?|INR|₹)\\s?([\\d,]+(?:\\.\\d{1,2})?)\\s+for your Airtel",
+      "direction": "DEBIT",
+      "kind": "SPEND",
+      "mode": "UNKNOWN",
+      "groups": {
+        "amount": 1
+      },
+      "confidence": 0.85,
+      "verified": true,
+      "role": "enrich"
+    },
+    {
+      "id": "drbatra.paid",
+      "institution": "Dr Batra's",
+      "source": "SMS",
+      "sender": "^[A-Z]{2}-BATRA",
+      "pattern": "Thank you for the payment of (?:Rs\\.?|INR|₹)\\s?([\\d,]+(?:\\.\\d{1,2})?)\\s+for purchasing our Product at Dr Batras",
+      "direction": "DEBIT",
+      "kind": "SPEND",
+      "mode": "UNKNOWN",
+      "groups": {
+        "amount": 1
+      },
+      "confidence": 0.85,
+      "verified": true,
+      "role": "enrich"
+    },
+    {
+      "id": "apollo.bill",
+      "institution": "Apollo Pharmacy",
+      "source": "SMS",
+      "sender": "^[A-Z]{2}-APLPHR",
+      "pattern": "purchase @ Apollo Pharmacy.*?bill for (?:Rs\\.?|INR|₹)\\s?([\\d,]+(?:\\.\\d{1,2})?)",
+      "direction": "DEBIT",
+      "kind": "SPEND",
+      "mode": "UNKNOWN",
+      "groups": {
+        "amount": 1
+      },
+      "confidence": 0.85,
+      "verified": true,
+      "role": "enrich"
+    },
+    {
+      "id": "jiohotstar.paid",
+      "institution": "JioHotstar",
+      "source": "SMS",
+      "sender": "^[A-Z]{2}-JIOH",
+      "pattern": "JioHotstar account.*?Amount paid:\\s*(?:Rs\\.?|INR|₹)\\s?([\\d,]+(?:\\.\\d{1,2})?)",
+      "direction": "DEBIT",
+      "kind": "SPEND",
+      "mode": "UNKNOWN",
+      "groups": {
+        "amount": 1
+      },
+      "confidence": 0.85,
+      "verified": true,
+      "role": "enrich"
+    },
+    {
+      "id": "doctorc.paid",
+      "institution": "DoctorC",
+      "source": "SMS",
+      "sender": "^[A-Z]{2}-DOCTRC",
+      "pattern": "Your payment of (?:Rs\\.?|INR|₹)\\s?([\\d,]+(?:\\.\\d{1,2})?)\\s+towards the order\\s+\\S+\\s+is successful",
+      "direction": "DEBIT",
+      "kind": "SPEND",
+      "mode": "UNKNOWN",
+      "groups": {
+        "amount": 1
+      },
+      "confidence": 0.85,
+      "verified": true,
+      "role": "enrich"
+    },
+    {
+      "id": "paytm.upi.paid",
+      "institution": "Paytm",
+      "source": "SMS",
+      "sender": "^[A-Z]{2}-(?:IPAYTM|PYTMBK|PAYTM)",
+      "pattern": "Paid (?:Rs\\.?|INR|₹)\\s?([\\d,]+(?:\\.\\d{1,2})?)\\s+to\\s+(.+?)(?:\\.\\.\\.)?\\s+with Paytm Ref",
+      "direction": "DEBIT",
+      "kind": "SPEND",
+      "mode": "UNKNOWN",
+      "groups": {
+        "amount": 1,
+        "counterparty": 2
+      },
+      "confidence": 0.85,
+      "verified": true,
+      "role": "enrich"
+    },
+    {
+      "id": "paytm.wallet.spend",
+      "institution": "Paytm Wallet",
+      "source": "SMS",
+      "sender": "^[A-Z]{2}-(?:IPAYTM|PYTMBK|PAYTM)",
+      "pattern": "Paid (?:Rs\\.?|INR|₹)\\s?([\\d,]+(?:\\.\\d{1,2})?)\\s+to\\s+(.+?)(?:\\.\\.\\.)?\\s+from Paytm (?:Payments Bank )?(?:Wallet|Balance)",
+      "direction": "DEBIT",
+      "kind": "SPEND",
+      "mode": "WALLET",
+      "groups": {
+        "amount": 1,
+        "counterparty": 2
+      },
+      "confidence": 0.9,
+      "verified": true
+    },
+    {
+      "id": "amazonpay.balance.spend.v2",
+      "institution": "Amazon Pay",
+      "source": "SMS",
+      "sender": "^[A-Z]{2}-(?:QCAMZN|JUSPAY|AMAZON|AMZN)",
+      "pattern": "Payment of (?:Rs\\.?|INR|₹)\\s?([\\d,]+(?:\\.\\d{1,2})?)\\s+using (?:Apay|Amazon pay) balance (?:is )?successful",
+      "direction": "DEBIT",
+      "kind": "SPEND",
+      "mode": "WALLET",
+      "groups": {
+        "amount": 1
+      },
+      "confidence": 0.85,
+      "verified": true
+    },
+    {
+      "id": "sodexo.meal.spend",
+      "institution": "Sodexo (meal card)",
+      "source": "SMS",
+      "sender": "^[A-Z]{2}-SODEXO",
+      "pattern": "(?:Rs\\.?|INR|₹)\\s?([\\d,]+(?:\\.\\d{1,2})?)\\s+was spent from your Sodexo Meal Card A/c\\s+[xX*]*(\\d{4})\\s+on\\s+\\S+\\s+\\S+\\s+at\\s+(.+?)\\.\\s+Txn no\\.?\\s*(\\d+)",
+      "direction": "DEBIT",
+      "kind": "SPEND",
+      "mode": "WALLET",
+      "groups": {
+        "amount": 1,
+        "account": 2,
+        "counterparty": 3,
+        "reference": 4
+      },
+      "confidence": 0.95,
+      "verified": true
+    },
+    {
+      "id": "yono.transfer",
+      "institution": "SBI",
+      "source": "SMS",
+      "sender": "^[A-Z]{2}-SBYONO",
+      "pattern": "Ac\\s+[xX*]*(\\d{4})\\s+debited (?:Rs\\.?|INR|₹)\\s?([\\d,]+(?:\\.\\d{1,2})?)\\s+for transfer to\\s+(.+?)\\s+dt\\s+\\S+\\s+Ref\\s+(\\d+)",
+      "direction": "DEBIT",
+      "kind": "TRANSFER",
+      "mode": "NETBANKING",
+      "groups": {
+        "account": 1,
+        "amount": 2,
+        "counterparty": 3,
+        "reference": 4
+      },
+      "confidence": 0.95,
+      "verified": true
+    },
+    {
+      "id": "yono.ppf.credit",
+      "institution": "SBI",
+      "source": "SMS",
+      "sender": "^[A-Z]{2}-SBYONO",
+      "pattern": "PPF A/c ending\\s+(\\d{4})\\s+credited with (?:Rs\\.?|INR|₹)\\s?([\\d,]+(?:\\.\\d{1,2})?)",
+      "direction": "CREDIT",
+      "kind": "TRANSFER",
+      "mode": "NETBANKING",
+      "groups": {
+        "account": 1,
+        "amount": 2
+      },
+      "confidence": 0.95,
+      "verified": true
+    },
+    {
+      "id": "flipkart.refund.v2",
+      "institution": "Flipkart",
+      "source": "SMS",
+      "sender": "^[A-Z]{2}-FLPKRT",
+      "pattern": "Refund of (?:Rs\\.?|INR|₹)\\s?([\\d,]+(?:\\.\\d{1,2})?)\\s+for Flipkart order",
+      "direction": "CREDIT",
+      "kind": "REFUND",
+      "mode": "UNKNOWN",
+      "groups": {
+        "amount": 1
+      },
+      "confidence": 0.85,
+      "verified": true,
+      "role": "enrich"
+    },
+    {
+      "id": "zepto.refund.v2",
+      "institution": "Zepto",
+      "source": "SMS",
+      "sender": "^[A-Z]{2}-ZEPTO",
+      "pattern": "Refund of (?:Rs\\.?|INR|₹)\\s?([\\d,]+(?:\\.\\d{1,2})?)\\s+for Zepto order",
+      "direction": "CREDIT",
+      "kind": "REFUND",
+      "mode": "UNKNOWN",
+      "groups": {
+        "amount": 1
+      },
+      "confidence": 0.85,
+      "verified": true,
+      "role": "enrich"
+    },
+    {
+      "id": "swiggy.refund.v2",
+      "institution": "Swiggy",
+      "source": "SMS",
+      "sender": "^[A-Z]{2}-SWIGGY",
+      "pattern": "Refund of (?:Rs\\.?|INR|₹)\\s?([\\d,]+(?:\\.\\d{1,2})?)\\s+has been initiated for Swiggy order",
+      "direction": "CREDIT",
+      "kind": "REFUND",
+      "mode": "UNKNOWN",
+      "groups": {
+        "amount": 1
+      },
+      "confidence": 0.85,
+      "verified": true,
+      "role": "enrich"
+    },
+    {
+      "id": "irctc.refund.v2",
+      "institution": "IRCTC",
+      "source": "SMS",
+      "sender": "^[A-Z]{2}-IRCTC",
+      "pattern": "\\bAmount\\s+([\\d,]+(?:\\.\\d{1,2})?)\\s+will be refunded",
+      "direction": "CREDIT",
+      "kind": "REFUND",
+      "mode": "UNKNOWN",
+      "groups": {
+        "amount": 1
+      },
+      "confidence": 0.85,
+      "verified": true,
+      "role": "enrich"
+    },
+    {
+      "id": "indane.refund",
+      "institution": "Indane Gas",
+      "source": "SMS",
+      "sender": "^[A-Z]{2}-INDANE",
+      "pattern": "an amount of (?:Rs\\.?|INR|₹)\\s?([\\d,]+(?:\\.\\d{1,2})?)\\s+against order\\s+\\S+\\s+will be refunded",
+      "direction": "CREDIT",
+      "kind": "REFUND",
+      "mode": "UNKNOWN",
+      "groups": {
+        "amount": 1
+      },
+      "confidence": 0.85,
+      "verified": true,
+      "role": "enrich"
+    },
+    {
+      "id": "indane.paid.v2",
+      "institution": "Indane Gas",
+      "source": "SMS",
+      "sender": "^[A-Z]{2}-INDANE",
+      "pattern": "payment of\\s+([\\d,]+(?:\\.\\d{1,2})?)\\s+has been successfully received against your order",
+      "direction": "DEBIT",
+      "kind": "SPEND",
+      "mode": "UNKNOWN",
+      "groups": {
+        "amount": 1
+      },
+      "confidence": 0.85,
+      "verified": true,
+      "role": "enrich"
+    },
+    {
+      "id": "airtel.paid.v2",
+      "institution": "Airtel",
+      "source": "SMS",
+      "sender": "^[A-Z]{2}-AIR[A-Z]+",
+      "pattern": "we've received (?:Rs\\.?|INR|₹)\\s?([\\d,]+(?:\\.\\d{1,2})?)\\s+against your Airtel",
+      "direction": "DEBIT",
+      "kind": "SPEND",
+      "mode": "UNKNOWN",
+      "groups": {
+        "amount": 1
+      },
+      "confidence": 0.85,
+      "verified": true,
+      "role": "enrich"
+    },
+    {
+      "id": "payu.refund.v2",
+      "institution": "PayU",
+      "source": "SMS",
+      "sender": "^[A-Z]{2}-PAYU",
+      "pattern": "initiated a refund of (?:Rs\\.?|INR|₹)\\s?([\\d,]+(?:\\.\\d{1,2})?)\\s+of\\s+(.+?)\\.\\s",
+      "direction": "CREDIT",
+      "kind": "REFUND",
+      "mode": "UNKNOWN",
+      "groups": {
+        "amount": 1,
+        "counterparty": 2
+      },
+      "confidence": 0.85,
+      "verified": true,
+      "role": "enrich"
+    },
+    {
+      "id": "momsco.refund.v2",
+      "institution": "The Moms Co",
+      "source": "SMS",
+      "sender": "^[A-Z]{2}-MOMSCO",
+      "pattern": "(?:Rs\\.?|INR|₹)\\s?([\\d,]+(?:\\.\\d{1,2})?)\\s+has been credited back to your acc",
+      "direction": "CREDIT",
+      "kind": "REFUND",
+      "mode": "UNKNOWN",
+      "groups": {
+        "amount": 1
+      },
+      "confidence": 0.85,
+      "verified": true,
+      "role": "enrich"
+    },
+    {
+      "id": "momsco.refund.v3",
+      "institution": "The Moms Co",
+      "source": "SMS",
+      "sender": "^[A-Z]{2}-MOMSCO",
+      "pattern": "Your amount of (?:Rs\\.?|INR|₹)\\s?([\\d,]+(?:\\.\\d{1,2})?)\\s+has been credited",
+      "direction": "CREDIT",
+      "kind": "REFUND",
+      "mode": "UNKNOWN",
+      "groups": {
+        "amount": 1
+      },
+      "confidence": 0.85,
+      "verified": true,
+      "role": "enrich"
+    },
+    {
+      "id": "zepto.cash.spend",
+      "institution": "Zepto Cash",
+      "source": "SMS",
+      "sender": "^[A-Z]{2}-ZEPTO",
+      "pattern": "Your payment of (?:Rs\\.?|INR|₹)\\s?([\\d,]+(?:\\.\\d{1,2})?)\\s+using Zepto Cash is successful",
+      "direction": "DEBIT",
+      "kind": "SPEND",
+      "mode": "WALLET",
+      "groups": {
+        "amount": 1
+      },
+      "confidence": 0.9,
+      "verified": true
+    },
+    {
+      "id": "phonepe.giftcard.spend",
+      "institution": "PhonePe gift card",
+      "source": "SMS",
+      "sender": "^[A-Z]{2}-PHONPE",
+      "pattern": "You've paid (?:Rs\\.?|INR|₹)\\s?([\\d,]+(?:\\.\\d{1,2})?)\\s+via PhonePe gift card to\\s+(.+?)\\s+on\\s",
+      "direction": "DEBIT",
+      "kind": "SPEND",
+      "mode": "WALLET",
+      "groups": {
+        "amount": 1,
+        "counterparty": 2
+      },
+      "confidence": 0.9,
+      "verified": true
     }
   ],
   "ignore": [
@@ -1312,6 +1909,110 @@ internal const val BUNDLED_TEMPLATES_JSON: String = """{
     {
       "id": "offer.promo",
       "pattern": "\\bUse Code\\b|\\bPrize Pool\\b|\\bWelcome bonus\\b"
+    },
+    {
+      "id": "claim.update",
+      "pattern": "\\bCashless Claim\\b"
+    },
+    {
+      "id": "account.recovery",
+      "pattern": "\\brecover your account\\b"
+    },
+    {
+      "id": "pf.passbook",
+      "pattern": "\\bEPFO\\b|\\bpassbook balance\\b|\\bPF interest\\b"
+    },
+    {
+      "id": "missed.call",
+      "pattern": "\\bmissed call\\(s\\)"
+    },
+    {
+      "id": "ipo",
+      "pattern": "\\bIPO\\b"
+    },
+    {
+      "id": "demat",
+      "pattern": "^CDSL:|\\bUnique Client Code\\b|\\btrading account\\b|\\bZerodha account\\b"
+    },
+    {
+      "id": "payment.link",
+      "pattern": "\\bhas requested (?:a )?payment of\\b|\\bPayment requested\\b|\\blink to make the payment\\b|\\bPayment to be made in\\b"
+    },
+    {
+      "id": "service.request.v2",
+      "pattern": "\\brefund request\\b.{0,30}\\bregistered\\b|\\bprocess your refund if applicable\\b|\\brequest to cancel\\b|\\brequest \\d+ to disconnect\\b"
+    },
+    {
+      "id": "tax.notice",
+      "pattern": "\\bHouse ?Tax\\b|\\bITR for AY\\b|\\bIncome-Tax Return\\b"
+    },
+    {
+      "id": "gaming.spam",
+      "pattern": "\\bRummy\\b|\\bMPL wallet\\b|\\bFirst Games wallet\\b|\\bWork at home\\b"
+    },
+    {
+      "id": "parcel.tracking",
+      "pattern": "\\bArticle No\\b|\\bthrough Delhivery\\b|\\bvia Delhivery\\b"
+    },
+    {
+      "id": "shopping.thanks",
+      "pattern": "\\bThank you for shopping with\\b|\\bTrial Points\\b|\\bAccount is credited with\\b.{0,60}\\bworth\\b|\\bPower Cash Wallet\\b"
+    },
+    {
+      "id": "appointment",
+      "pattern": "\\bAppointment confirmed\\b|\\bbooking has been received\\b|\\bdoctor consult\\b|\\bweb check-in\\b"
+    },
+    {
+      "id": "govt.notice",
+      "pattern": "\\bAadhaar\\b|\\bURN#|\\bbirth event\\b"
+    },
+    {
+      "id": "mf.purchase",
+      "pattern": "\\bPurchase txn of Rs\\b|\\bpurchase transaction vide no\\b|\\bon behalf of MFs\\b"
+    },
+    {
+      "id": "points.wallet",
+      "pattern": "\\bPoints have been (?:credited|debited)\\b"
+    },
+    {
+      "id": "payment.initiated",
+      "pattern": "\\bhas been initiated under transaction id\\b|\\bwill be initiated shortly\\b"
+    },
+    {
+      "id": "security.notice",
+      "pattern": "\\bDo not scan any QR code\\b"
+    },
+    {
+      "id": "zero.amount",
+      "pattern": "\\bwas INR 0\\.00\\b"
+    },
+    {
+      "id": "bill.due.today",
+      "pattern": "\\bis due TODAY\\b"
+    },
+    {
+      "id": "insurance.claim",
+      "pattern": "\\bMedi Assi|\\bIntimation Id\\b"
+    },
+    {
+      "id": "store.credit",
+      "pattern": "\\brefunded to your Flipkart account\\b|\\bhas been added to your wallet\\b|\\bis credited to MPL\\b|\\bGift Voucher\\b"
+    },
+    {
+      "id": "account.notice",
+      "pattern": "\\bWaiver of Rs\\b|\\bPlease pay revised amount\\b|\\bApp link sent\\b|\\byour enquiry\\b|\\bunable to deliver your order\\b|\\bfrom the Airtel Shop\\b"
+    },
+    {
+      "id": "bill.due.on",
+      "pattern": "\\b(?:is|was) due on\\b"
+    },
+    {
+      "id": "return.pickup",
+      "pattern": "\\bPickup for .{1,60} done\\b"
+    },
+    {
+      "id": "claim.spam",
+      "pattern": "\\bClick to claim\\b|\\bready to be credited\\b|\\bAccount credited with \\d+ FREE\\b|\\bhas been credited in your account for \\d+ days\\b"
     }
   ]
 }"""

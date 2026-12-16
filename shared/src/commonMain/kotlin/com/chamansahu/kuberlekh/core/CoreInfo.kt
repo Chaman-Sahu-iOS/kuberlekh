@@ -24,6 +24,8 @@ object CoreInfo {
                 is IngestResult.Merged -> "${e.id} merged into same spend → ${r.transaction.merchant} (${r.transaction.sourceEventIds.size} alerts)"
                 is IngestResult.Dropped -> "${e.id} dropped before storage: ${r.reason}"
                 is IngestResult.Unparsed -> "${e.id} accepted, no template yet (kept for review)"
+                is IngestResult.Enriched -> "${e.id} named existing spend → ${r.transaction.merchant}"
+                is IngestResult.Held -> "${e.id} merchant message waiting for its bank alert"
             }
         }
     }

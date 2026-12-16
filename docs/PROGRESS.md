@@ -16,8 +16,8 @@ Update it at the end of every working session (newest entry on top of the log).
 
 | Area | Status |
 | --- | --- |
-| Shared KMP core (filter, parser, matcher, categorizer, modes, masking, insights, demo data, ignore rules) | Done, 64 tests passing |
-| Parser templates (`parser-templates/v1/templates.json`) | 72 templates (65 verified on real SMS) + 22 ignore rules |
+| Shared KMP core (filter, parser, matcher, categorizer, modes, masking, insights, demo data, ignore rules) | Done, 70 tests passing |
+| Parser templates (`parser-templates/v1/templates.json`) | 109 templates (102 verified on real SMS; 37 are merchant `enrich` templates) + 48 ignore rules |
 | Corpus tools (`tools/mask_corpus.py`, `validate_templates.py`, `gen_bundled_templates.py`) | Done; mask reads `.xml`, `.adb.txt`, `.txt` |
 | Android app shell (tabs, Home, Activity + To review, Insights v1, Split + Add placeholders) | Built on Chaman's Mac, running on emulator |
 | iOS app | Starter only (`iosApp/project.yml` + SwiftUI demo screen); not built yet |
@@ -29,8 +29,7 @@ Update it at the end of every working session (newest entry on top of the log).
 
 1. **Chaman:** commit the `.gitignore` tightening (staged), open a PR from `setup/core-scaffold` to `main`.
 2. **Chaman:** commit the template work (staged). Export SMS from other family phones the same way when possible; send the bank / card / UPI app list per family member.
-3. **Claude:** merchant SMS as *enrichment* (Swiggy/Zepto/Flipkart/Airtel/Indane confirmations and refunds): attach merchant detail to the matching bank transaction instead of creating new ones; merchant aliases (BUNDL TECHNOLOGIES → Swiggy, etc.).
-3b. **Claude:** Settings/onboarding field "Your name as banks print it" (on-device only) feeding `SelfTransferDetector`.
+3. **Claude:** Settings/onboarding field "Your name as banks print it" (on-device only) feeding `SelfTransferDetector`; merchant aliases (BUNDL TECHNOLOGIES → Swiggy, etc.).
 4. **Claude:** Add screen: keypad quick add + voice capture (blueprint S7, S8).
 5. **Claude:** 2-day storage spike: SQLDelight + SQLCipher on Android and iOS (fallback: iOS Data Protection).
 6. Then Phase 1 capture: Android SMS receiver + 6-month backfill, NotificationListenerService, access-mode onboarding (S2).
@@ -60,6 +59,14 @@ python3 tools/mask_corpus.py && python3 tools/validate_templates.py corpus/maske
 Working rules: security at every step (`docs/SECURITY.md`); no permission before its feature; all money logic in `shared/` (never in UI code); amounts are integer paise; templates are JSON data, regenerate the Kotlin copy with `tools/gen_bundled_templates.py` after edits.
 
 ## Log (newest first)
+
+### 17 Dec 2026 (merchant messages)
+- Branch `feature/merchant-enrich` (on top of `feature/sms-gate1`). New template `role: "enrich"`: merchant SMS (Swiggy, Zepto, Zomato, Meesho, Myntra, Flipkart, IRCTC, Indane, Airtel, PayU, Apollo, JioHotstar...) never create a transaction; they name the matching bank one (same amount + direction; payments within 6 h, refunds within 10 days). A UPI credit named by a merchant refund becomes kind REFUND, so it reduces spend.
+- If the merchant message arrives first it waits (`IngestResult.Held`). A merchant *payment* with no bank alert after 6 h becomes a draft spend for review (paid from an account/wallet that sends no SMS); a refund with no bank credit is dropped, never invented.
+- Real wallets added: Paytm wallet, Amazon Pay balance, Sodexo, Zepto Cash, PhonePe gift card; SBI YONO own-account transfers. 26 more ignore rules (claims, IPO/demat, PF passbook, payment links, bills due, tracking, spam).
+- Overall money-message coverage 82.3% → **98.3%**, 0 wrong. On Chaman's data 43 merchant messages name a bank transaction; ~31 payments had no bank alert and become review drafts.
+- `AmountParser` and the Python validator now share one amount rule (fixed "Rs 675," failing in the app but not in the tool).
+- 70 core tests pass (6 new in `EnrichmentTest`).
 
 ### 16 Dec 2026 (Gate 1)
 - Branch `feature/sms-gate1`. 26 new templates (older HDFC / ICICI / SBI / SBI Card / PayZapp / Paytm Payments Bank / Kotak / Pluxee / MobiKwik formats) and 9 new ignore rules (reward points, failed payments, card delivery/activation, declined, resent alerts, promos).

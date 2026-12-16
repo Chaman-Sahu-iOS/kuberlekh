@@ -19,8 +19,10 @@ def amount_to_paise(raw):
     s = raw.strip()
     for p in ("Rs.", "Rs", "INR", "₹"):
         if s.startswith(p): s = s[len(p):]
-    s = s.strip().rstrip(".").replace(",", "")
-    if not re.fullmatch(r"\d+(\.\d+)?", s): return None
+    s = s.strip().rstrip(".,").strip()
+    # Same rule as AmountParser.kt, so the tool and the app agree on what is an amount.
+    if not re.fullmatch(r"\d{1,3}(,\d{2,3})*(\.\d+)?|\d+(\.\d+)?", s): return None
+    s = s.replace(",", "")
     rup, _, frac = s.partition(".")
     return int(rup) * 100 + int((frac[:2] or "0").ljust(2, "0"))
 
@@ -62,7 +64,7 @@ def parse(templates, msg):
         cp = g("counterparty")
         cp = re.sub(r"\s+", " ", cp.rstrip(".,;")) if cp else None
         bal = g("balance")
-        return {"template": t["id"], "amount": amt, "account": acct if acct and len(acct) == 4 else None,
+        return {"template": t["id"], "role": t.get("role", "transaction"), "amount": amt, "account": acct if acct and len(acct) == 4 else None,
                 "counterparty": cp, "reference": g("reference"), "balance": amount_to_paise(bal) if bal else None}
     return None
 
@@ -73,6 +75,7 @@ def main(path):
     msgs = [json.loads(l) for l in pathlib.Path(path).read_text(encoding="utf-8").splitlines() if l.strip()]
     ok = bad = unmatched = skipped = 0
     unmatched_senders = Counter()
+    enrich = 0
     for msg in msgs:
         exp = msg.get("expect")
         if exp and "drop" in exp:
@@ -88,6 +91,8 @@ def main(path):
             unmatched_senders[msg.get("sender", "?")] += 1
             if exp: print(f"MISS  {msg.get('id')}: expected {exp.get('template')}")
             continue
+        if got["role"] == "enrich":
+            enrich += 1
         if exp:
             diffs = {k: (exp[k], got.get(k)) for k in ["template"] + FIELDS if k in exp and exp[k] != got.get(k)}
             if diffs:
@@ -101,6 +106,8 @@ def main(path):
     pct = 100.0 * ok / total if total else 0.0
     print(f"\n{total} money messages: {ok} parsed correctly, {bad} wrong, {unmatched} unmatched "
           f"({skipped} drop-cases skipped) -> coverage {pct:.1f}%")
+    if enrich:
+        print(f"Of these, {enrich} are merchant messages that only name a bank transaction (role=enrich)")
     if ignored_count:
         print(f"Not transactions (ignore rules): {sum(ignored_count.values())}  {dict(ignored_count)}")
     if unmatched_senders:
