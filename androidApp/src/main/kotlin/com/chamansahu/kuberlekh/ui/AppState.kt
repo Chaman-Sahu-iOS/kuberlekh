@@ -11,6 +11,8 @@ import com.chamansahu.kuberlekh.core.model.PaymentMode
 import com.chamansahu.kuberlekh.core.model.Transaction
 import com.chamansahu.kuberlekh.data.SecureSettings
 import com.chamansahu.kuberlekh.core.classify.SelfTransferDetector
+import com.chamansahu.kuberlekh.core.entry.QuickEntry
+import com.chamansahu.kuberlekh.core.entry.QuickEntryParser
 
 /**
  * Thin UI holder around the shared engine. Screens read [version] so they recompose after any change.
@@ -33,9 +35,14 @@ class AppState(
     fun confirm(id: String, categoryId: String? = null) = change { engine.confirm(id, categoryId) }
     fun ignore(id: String) = change { engine.ignore(id) }
     fun mergeDuplicate(id: String) = change { engine.mergeDuplicate(id) }
-    fun addCash(rupees: Long, merchant: String, categoryId: String? = null) = change {
-        engine.addManual(Money.rupees(rupees), merchant, PaymentMode.CASH, now(), categoryId)
+
+    /** A spend typed on the keypad or said aloud. The user has already confirmed the fields. */
+    fun addSpend(amount: Money, note: String, mode: PaymentMode, categoryId: String?) = change {
+        engine.addManual(amount, note, mode, now(), categoryId)
     }
+
+    /** Turns spoken or typed text ("200 sabzi cash") into fields for the user to check. */
+    fun parseQuickEntry(text: String): QuickEntry = QuickEntryParser.parse(text)
 
     /** Names on the user's (and family's) bank accounts; payments between them are transfers. */
     fun ownerNames(): List<String> = settings.ownerNames()

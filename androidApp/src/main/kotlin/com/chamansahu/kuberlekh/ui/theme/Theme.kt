@@ -42,6 +42,10 @@ object AppColors {
         "transport" -> Color(0xFF2A8BC9)
         "bills" -> Color(0xFFC8423A)
         "entertainment" -> Color(0xFFB0478F)
+        "health" -> Color(0xFF0E9AA7)
+        "home" -> Color(0xFF8A6A3B)
+        "personal" -> Color(0xFFD8578A)
+        "gifts" -> Color(0xFFB8860B)
         else -> Color(0xFF8891A5)
     }
 }
