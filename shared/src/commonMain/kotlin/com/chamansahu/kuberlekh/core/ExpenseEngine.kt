@@ -1,5 +1,6 @@
 package com.chamansahu.kuberlekh.core
 
+import com.chamansahu.kuberlekh.core.classify.SelfTransferDetector
 import com.chamansahu.kuberlekh.core.categorize.Categorizer
 import com.chamansahu.kuberlekh.core.match.DuplicateMatcher
 import com.chamansahu.kuberlekh.core.match.MatchResult
@@ -55,6 +56,7 @@ class ExpenseEngine(
     private val filter: AlertFilter = AlertFilter.default(),
     private val matcher: DuplicateMatcher = DuplicateMatcher(),
     private val categorizer: Categorizer = Categorizer(),
+    private val selfTransfer: SelfTransferDetector = SelfTransferDetector(),
     private val store: TransactionStore = InMemoryTransactionStore(),
     private val ids: IdGenerator = IdGenerator { Uuid.random().toString() },
 ) {
@@ -67,7 +69,11 @@ class ExpenseEngine(
         }
         // Mentions money but is not a transaction (request, reminder, statement): never stored, never reviewed.
         if (ignoreRules.any { it.matches(event.sender, event.text) }) return IngestResult.Dropped(event.id, DropReason.INFORMATIONAL)
-        val alert = parser.parse(event) ?: return IngestResult.Unparsed(event)
+        val parsed = parser.parse(event) ?: return IngestResult.Unparsed(event)
+        // Money between the user's own accounts is a transfer, not spending or income.
+        val alert = if (parsed.kind != TxnKind.TRANSFER && selfTransfer.isSelfTransfer(parsed, ownAccounts())) {
+            parsed.copy(kind = TxnKind.TRANSFER)
+        } else parsed
 
         return when (val match = matcher.findMatch(alert, store.all())) {
             is MatchResult.Sure -> {
@@ -87,6 +93,8 @@ class ExpenseEngine(
             }
         }
     }
+
+    private fun ownAccounts(): Set<String> = store.all().mapNotNullTo(mutableSetOf()) { it.accountLast4 }
 
     /** Cash and other manual entries (keypad or voice). The user typed it, so it is confirmed. */
     fun addManual(amount: Money, merchant: String, mode: PaymentMode, occurredAtMillis: Long, categoryId: String? = null): Transaction {

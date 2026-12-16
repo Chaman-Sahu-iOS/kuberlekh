@@ -778,6 +778,441 @@
       },
       "confidence": 0.9,
       "verified": true
+    },
+    {
+      "id": "hdfc.cc.refund.v2",
+      "institution": "HDFC Bank",
+      "source": "SMS",
+      "sender": "^[A-Z]{2}-HDFCB[KN]",
+      "pattern": "(?:Rs\\.?|INR|₹)\\s?:?\\s?([\\d,]+(?:\\.\\d{1,2})?)\\s+refunded by\\s+(.+?)\\s+on\\s+\\S+\\s+&\\s+adjusted against HDFC Bank Credit Card\\s+[xX*]*(\\d{4})",
+      "direction": "CREDIT",
+      "kind": "REFUND",
+      "mode": "CREDIT_CARD",
+      "groups": {
+        "amount": 1,
+        "counterparty": 2,
+        "account": 3
+      },
+      "confidence": 0.95,
+      "verified": true
+    },
+    {
+      "id": "hdfc.cc.refund.v1",
+      "institution": "HDFC Bank",
+      "source": "SMS",
+      "sender": "^[A-Z]{2}-HDFCB[KN]",
+      "pattern": "Rs\\.?\\s?([\\d,]+(?:\\.\\d{1,2})?)\\s+has been credited on your credit card ending\\s+(\\d{4})\\s+from\\s+(.+?)\\s+on\\s",
+      "direction": "CREDIT",
+      "kind": "REFUND",
+      "mode": "CREDIT_CARD",
+      "groups": {
+        "amount": 1,
+        "account": 2,
+        "counterparty": 3
+      },
+      "confidence": 0.9,
+      "verified": true
+    },
+    {
+      "id": "hdfc.cc.payment.v1",
+      "institution": "HDFC Bank",
+      "source": "SMS",
+      "sender": "^[A-Z]{2}-HDFCB[KN]",
+      "pattern": "Payment of Rs\\.?\\s?([\\d,]+(?:\\.\\d{1,2})?)\\s+was credited to your card ending\\s+(\\d{4})",
+      "direction": "CREDIT",
+      "kind": "CARD_BILL_PAYMENT",
+      "mode": "CREDIT_CARD",
+      "groups": {
+        "amount": 1,
+        "account": 2
+      },
+      "confidence": 0.95,
+      "verified": true
+    },
+    {
+      "id": "hdfc.cc.spend.v1",
+      "institution": "HDFC Bank",
+      "source": "SMS",
+      "sender": "^[A-Z]{2}-HDFCB[KN]",
+      "pattern": "You've spent Rs\\.?\\s?([\\d,]+(?:\\.\\d{1,2})?)\\s+On HDFC Bank CREDIT Card\\s+[xX*]*(\\d{4})\\s+At\\s+[.\\s]*(.+?)\\s+On\\s+\\d{4}-",
+      "direction": "DEBIT",
+      "kind": "SPEND",
+      "mode": "CREDIT_CARD",
+      "groups": {
+        "amount": 1,
+        "account": 2,
+        "counterparty": 3
+      },
+      "confidence": 0.95,
+      "verified": true
+    },
+    {
+      "id": "hdfc.imps.received",
+      "institution": "HDFC Bank",
+      "source": "SMS",
+      "sender": "^[A-Z]{2}-HDFCB[KN]",
+      "pattern": "Money Received - INR\\s?([\\d,]+(?:\\.\\d{1,2})?)\\s+in your HDFC Bank A/c\\s+[xX*]*(\\d{4})\\s+on\\s+\\S+\\s+by A/c linked to mobile no\\s+\\S+\\s+\\(IMPS Ref No\\.?\\s*(\\d+)\\)",
+      "direction": "CREDIT",
+      "kind": "INCOME",
+      "mode": "NETBANKING",
+      "groups": {
+        "amount": 1,
+        "account": 2,
+        "reference": 3
+      },
+      "confidence": 0.9,
+      "verified": true
+    },
+    {
+      "id": "hdfc.upi.credit",
+      "institution": "HDFC Bank",
+      "source": "SMS",
+      "sender": "^[A-Z]{2}-HDFCB[KN]",
+      "pattern": "Credit Alert!\\s*Rs\\.?\\s?([\\d,]+(?:\\.\\d{1,2})?)\\s+credited to HDFC Bank A/c\\s+[xX*]*(\\d{4})\\s+on\\s+\\S+\\s+from VPA\\s+(\\S+)\\s+\\(UPI\\s+(\\d+)\\)",
+      "direction": "CREDIT",
+      "kind": "INCOME",
+      "mode": "UPI",
+      "groups": {
+        "amount": 1,
+        "account": 2,
+        "counterparty": 3,
+        "reference": 4
+      },
+      "confidence": 0.9,
+      "verified": true
+    },
+    {
+      "id": "hdfc.upi.credit.v1",
+      "institution": "HDFC Bank",
+      "source": "SMS",
+      "sender": "^[A-Z]{2}-HDFCB[KN]",
+      "pattern": "HDFC Bank: Rs\\.?\\s?([\\d,]+(?:\\.\\d{1,2})?)\\s+credited to a/c\\s+[xX*]*(\\d{4})\\s+on\\s+\\S+\\s+by a/c linked to VPA\\s+(\\S+)\\s+\\(UPI Ref No\\.?\\s*(\\d+)\\)",
+      "direction": "CREDIT",
+      "kind": "INCOME",
+      "mode": "UPI",
+      "groups": {
+        "amount": 1,
+        "account": 2,
+        "counterparty": 3,
+        "reference": 4
+      },
+      "confidence": 0.9,
+      "verified": true
+    },
+    {
+      "id": "hdfc.imps.sent",
+      "institution": "HDFC Bank",
+      "source": "SMS",
+      "sender": "^[A-Z]{2}-HDFCB[KN]",
+      "pattern": "IMPS INR\\s?([\\d,]+(?:\\.\\d{1,2})?)\\s+sent from HDFC Bank A/c\\s+[xX*]*(\\d{4})\\s+on\\s+\\S+\\s+To\\s+(A/c\\s+[xX*]*\\d{4})\\s+Ref-(\\d+)",
+      "direction": "DEBIT",
+      "kind": "TRANSFER",
+      "mode": "NETBANKING",
+      "groups": {
+        "amount": 1,
+        "account": 2,
+        "counterparty": 3,
+        "reference": 4
+      },
+      "confidence": 0.9,
+      "verified": true
+    },
+    {
+      "id": "icici.cc.refund.v2",
+      "institution": "ICICI Bank",
+      "source": "SMS",
+      "sender": "^[A-Z]{2}-ICICI",
+      "pattern": "^(.+?)\\s+refund of Rs\\.?\\s?([\\d,]+(?:\\.\\d{1,2})?)\\s+credited to (?:your )?ICICI Bank Credit Card\\s+[xX*]*(\\d{4})",
+      "direction": "CREDIT",
+      "kind": "REFUND",
+      "mode": "CREDIT_CARD",
+      "groups": {
+        "counterparty": 1,
+        "amount": 2,
+        "account": 3
+      },
+      "confidence": 0.9,
+      "verified": true
+    },
+    {
+      "id": "icici.cc.spend.v3",
+      "institution": "ICICI Bank",
+      "source": "SMS",
+      "sender": "^[A-Z]{2}-ICICI",
+      "pattern": "(?:Rs\\.?|INR|₹)\\s?:?\\s?([\\d,]+(?:\\.\\d{1,2})?)\\s+spent on ICICI Bank Card\\s+[xX*]*(\\d{4})\\s+on\\s+\\S+\\s+at\\s+(.+?)\\.\\s+Avl Lmt",
+      "direction": "DEBIT",
+      "kind": "SPEND",
+      "mode": "CREDIT_CARD",
+      "groups": {
+        "amount": 1,
+        "account": 2,
+        "counterparty": 3
+      },
+      "confidence": 0.95,
+      "verified": true
+    },
+    {
+      "id": "icici.acct.debit.v2",
+      "institution": "ICICI Bank",
+      "source": "SMS",
+      "sender": "^[A-Z]{2}-ICICI",
+      "pattern": "ICICI Bank Acc\\s+[xX*]*(\\d{3,4})\\s+(?:is\\s+)?debited (?:with\\s+)?Rs\\.?\\s?([\\d,]+(?:\\.\\d{1,2})?)\\s+on\\s+\\S+\\s+(?:Info)?(.+?)\\.\\s*(?:Avl|Available) [Bb]al",
+      "direction": "DEBIT",
+      "kind": "SPEND",
+      "mode": "UNKNOWN",
+      "groups": {
+        "account": 1,
+        "amount": 2,
+        "counterparty": 3
+      },
+      "confidence": 0.9,
+      "verified": true
+    },
+    {
+      "id": "icici.acct.credit",
+      "institution": "ICICI Bank",
+      "source": "SMS",
+      "sender": "^[A-Z]{2}-ICICI",
+      "pattern": "ICICI Bank Account\\s+[xX*]*(\\d{3,4})\\s+credited:\\s*Rs\\.?\\s?([\\d,]+(?:\\.\\d{1,2})?)\\s+on\\s+\\S+\\s+Info\\s+(.+?)\\.\\s+Available",
+      "direction": "CREDIT",
+      "kind": "INCOME",
+      "mode": "NETBANKING",
+      "groups": {
+        "account": 1,
+        "amount": 2,
+        "counterparty": 3
+      },
+      "confidence": 0.9,
+      "verified": true
+    },
+    {
+      "id": "icici.acct.credit.v2",
+      "institution": "ICICI Bank",
+      "source": "SMS",
+      "sender": "^[A-Z]{2}-ICICI",
+      "pattern": "We have credited your ICICI Bank Account\\s+[xX*]*(\\d{3,4})\\s+with INR\\s?([\\d,]+(?:\\.\\d{1,2})?)\\s+on\\s+\\S+\\s+Info:\\s*(.+?)\\.\\s+The Available",
+      "direction": "CREDIT",
+      "kind": "INCOME",
+      "mode": "NETBANKING",
+      "groups": {
+        "account": 1,
+        "amount": 2,
+        "counterparty": 3
+      },
+      "confidence": 0.9,
+      "verified": true
+    },
+    {
+      "id": "icici.cc.payment.v3",
+      "institution": "ICICI Bank",
+      "source": "SMS",
+      "sender": "^[A-Z]{2}-ICICI",
+      "pattern": "payment of INR\\s?([\\d,]+(?:\\.\\d{1,2})?)\\s+(?:has been received\\s+)?towards your ICICI Bank Credit Card\\s+[xX*]*(\\d{4})",
+      "direction": "CREDIT",
+      "kind": "CARD_BILL_PAYMENT",
+      "mode": "CREDIT_CARD",
+      "groups": {
+        "amount": 1,
+        "account": 2
+      },
+      "confidence": 0.95,
+      "verified": true
+    },
+    {
+      "id": "sbicard.spend.v2",
+      "institution": "SBI Card",
+      "source": "SMS",
+      "sender": "^[A-Z]{2}-SBICRD",
+      "pattern": "(?:Rs\\.?|INR|₹)\\s?:?\\s?([\\d,]+(?:\\.\\d{1,2})?)\\s+spent on your SBI Credit Card ending\\s+(\\d{4})\\s+at\\s+(.+?)\\s+on\\s+\\d",
+      "direction": "DEBIT",
+      "kind": "SPEND",
+      "mode": "CREDIT_CARD",
+      "groups": {
+        "amount": 1,
+        "account": 2,
+        "counterparty": 3
+      },
+      "confidence": 0.95,
+      "verified": true
+    },
+    {
+      "id": "sbi.atm.withdrawal",
+      "institution": "SBI",
+      "source": "SMS",
+      "sender": "^[A-Z]{2}-(?:[A-Z]*SBI[A-Z]*)",
+      "pattern": "Rs\\.?\\s?([\\d,]+(?:\\.\\d{1,2})?)\\s+withdrawn at SBI ATM\\s+\\S+\\s+from A/c\\s*[xX*]*(\\d{4})",
+      "direction": "DEBIT",
+      "kind": "TRANSFER",
+      "mode": "DEBIT_CARD",
+      "groups": {
+        "amount": 1,
+        "account": 2
+      },
+      "confidence": 0.9,
+      "verified": true
+    },
+    {
+      "id": "sbi.card.charges",
+      "institution": "SBI",
+      "source": "SMS",
+      "sender": "^[A-Z]{2}-(?:[A-Z]*SBI[A-Z]*)",
+      "pattern": "A/C ending with\\s+(\\d{4})\\s+has been debited for INR\\s?([\\d,]+(?:\\.\\d{1,2})?)\\s+on\\s+\\S+\\s+towards\\s+(.+?)\\s+for your",
+      "direction": "DEBIT",
+      "kind": "SPEND",
+      "mode": "NETBANKING",
+      "groups": {
+        "account": 1,
+        "amount": 2,
+        "counterparty": 3
+      },
+      "confidence": 0.9,
+      "verified": true
+    },
+    {
+      "id": "sbi.cbs.credit.v2",
+      "institution": "SBI",
+      "source": "SMS",
+      "sender": "^[A-Z]{2}-(?:[A-Z]*SBI[A-Z]*)",
+      "pattern": "Payment of Rs\\.?\\s?([\\d,]+(?:\\.\\d{1,2})?)\\s+credited to your Acc No\\.?\\s*[xX*]*\\d*?(\\d{4})\\s+on\\s",
+      "direction": "CREDIT",
+      "kind": "INCOME",
+      "mode": "NETBANKING",
+      "groups": {
+        "amount": 1,
+        "account": 2
+      },
+      "confidence": 0.9,
+      "verified": true
+    },
+    {
+      "id": "kotak.credit.transfer",
+      "institution": "Kotak Mahindra Bank",
+      "source": "SMS",
+      "sender": "^[A-Z]{2}-KOTAK",
+      "pattern": "Rs:?\\s?([\\d,]+(?:\\.\\d{1,2})?)\\s+has been transferred to your account\\s+[xX*]*(\\d{4})\\s+on\\s+\\S+",
+      "direction": "CREDIT",
+      "kind": "INCOME",
+      "mode": "NETBANKING",
+      "groups": {
+        "amount": 1,
+        "account": 2
+      },
+      "confidence": 0.85,
+      "verified": true
+    },
+    {
+      "id": "payzapp.wallet.debit.v2",
+      "institution": "HDFC PayZapp",
+      "source": "SMS",
+      "sender": "^[A-Z]{2}-PAYZAP",
+      "pattern": "(?:Rs\\.?|INR|₹)\\s?:?\\s?([\\d,]+(?:\\.\\d{1,2})?)\\s+(?:has been\\s+)?debited from your PayZapp wallet",
+      "direction": "DEBIT",
+      "kind": "SPEND",
+      "mode": "WALLET",
+      "groups": {
+        "amount": 1
+      },
+      "confidence": 0.8,
+      "verified": true
+    },
+    {
+      "id": "payzapp.wallet.debit.v3",
+      "institution": "HDFC PayZapp",
+      "source": "SMS",
+      "sender": "^[A-Z]{2}-PAYZAP",
+      "pattern": "Debited:\\s*Rs\\.?\\s?([\\d,]+(?:\\.\\d{1,2})?)\\s+from PayZapp Wallet",
+      "direction": "DEBIT",
+      "kind": "SPEND",
+      "mode": "WALLET",
+      "groups": {
+        "amount": 1
+      },
+      "confidence": 0.8,
+      "verified": true
+    },
+    {
+      "id": "payzapp.wallet.load",
+      "institution": "HDFC PayZapp",
+      "source": "SMS",
+      "sender": "^[A-Z]{2}-PAYZAP",
+      "pattern": "Credited to PayZapp Prepaid Wallet\\s+Amount:\\s*Rs\\.?\\s?([\\d,]+(?:\\.\\d{1,2})?)",
+      "direction": "CREDIT",
+      "kind": "TRANSFER",
+      "mode": "WALLET",
+      "groups": {
+        "amount": 1
+      },
+      "confidence": 0.85,
+      "verified": true
+    },
+    {
+      "id": "paytmb.upi.sent",
+      "institution": "Paytm Payments Bank",
+      "source": "SMS",
+      "sender": "^[A-Z]{2}-PAYTMB",
+      "pattern": "Rs\\.?\\s?([\\d,]+(?:\\.\\d{1,2})?)\\s+sent to\\s+(.+?)\\s+from your a/c\\.\\s+UPI Ref:\\s*(\\d+)",
+      "direction": "DEBIT",
+      "kind": "SPEND",
+      "mode": "UPI",
+      "groups": {
+        "amount": 1,
+        "counterparty": 2,
+        "reference": 3
+      },
+      "confidence": 0.9,
+      "verified": true
+    },
+    {
+      "id": "paytmb.paid",
+      "institution": "Paytm Payments Bank",
+      "source": "SMS",
+      "sender": "^[A-Z]{2}-PAYTMB",
+      "pattern": "You have paid Rs\\.?\\s?([\\d,]+(?:\\.\\d{1,2})?)\\s+via a/c\\s+\\S*?(\\d{4})\\s+to\\s+(.+?)\\s+on\\s+\\S+\\.\\s+Ref:\\s*(\\d+)",
+      "direction": "DEBIT",
+      "kind": "SPEND",
+      "mode": "UPI",
+      "groups": {
+        "amount": 1,
+        "account": 2,
+        "counterparty": 3,
+        "reference": 4
+      },
+      "confidence": 0.9,
+      "verified": true
+    },
+    {
+      "id": "pluxee.meal.spend.v0",
+      "institution": "Pluxee (meal card)",
+      "source": "SMS",
+      "sender": "^[A-Z]{2}-PLUXEE",
+      "pattern": "(?:Rs\\.?|INR|₹)\\s?:?\\s?([\\d,]+(?:\\.\\d{1,2})?)\\s+spent from Pluxee\\s+Meal Card wallet,\\s*card no\\.?\\s*[xX*]*(\\d{4}),\\s+on\\s+\\S+\\s+\\S+\\s+at\\s+(.+?)\\s*\\.\\s+Avl bal\\s+(?:Rs\\.?|INR|₹)\\s?:?\\s?([\\d,]+(?:\\.\\d{1,2})?)",
+      "direction": "DEBIT",
+      "kind": "SPEND",
+      "mode": "WALLET",
+      "groups": {
+        "amount": 1,
+        "account": 2,
+        "counterparty": 3,
+        "balance": 4
+      },
+      "confidence": 0.95,
+      "verified": true
+    },
+    {
+      "id": "mobikwik.received",
+      "institution": "MobiKwik",
+      "source": "SMS",
+      "sender": "^[A-Z]{2}-MOBIKW",
+      "pattern": "You have received Rs\\.?\\s?([\\d,]+(?:\\.\\d{1,2})?)\\s+from\\s+(\\S+?),",
+      "direction": "CREDIT",
+      "kind": "INCOME",
+      "mode": "WALLET",
+      "groups": {
+        "amount": 1,
+        "counterparty": 2
+      },
+      "confidence": 0.85,
+      "verified": true
     }
   ],
   "ignore": [
@@ -834,6 +1269,42 @@
     {
       "id": "withdrawal.request",
       "pattern": "\\bWithdrawal request of\\b"
+    },
+    {
+      "id": "alert.resent",
+      "pattern": "\\bsent again in error\\b"
+    },
+    {
+      "id": "reward.points",
+      "pattern": "\\bReward Points\\b.{0,30}\\bcredited\\b|\\bPoints have been credited\\b"
+    },
+    {
+      "id": "service.request",
+      "pattern": "^Request Received!"
+    },
+    {
+      "id": "txn.declined",
+      "pattern": "\\bPurchase Declined\\b"
+    },
+    {
+      "id": "card.delivery",
+      "pattern": "\\b(Dispatched|Delivered|Undelivered):\\s*(Card|Credit Card)\\b"
+    },
+    {
+      "id": "card.lifecycle",
+      "pattern": "\\be-pin for SBI Card\\b|\\bapplication number\\b.{0,60}\\bCredit Card\\b|\\bto activate your SBI Credit Card\\b|\\bLoad received on your Pluxee Card\\b.{0,30}\\bon hold\\b"
+    },
+    {
+      "id": "mandate.missing",
+      "pattern": "\\bnot received auto debit mandate\\b"
+    },
+    {
+      "id": "payment.failed",
+      "pattern": "\\bhas failed\\b|\\bwas not completed\\b"
+    },
+    {
+      "id": "offer.promo",
+      "pattern": "\\bUse Code\\b|\\bPrize Pool\\b|\\bWelcome bonus\\b"
     }
   ]
 }

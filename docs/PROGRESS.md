@@ -12,12 +12,12 @@ Update it at the end of every working session (newest entry on top of the log).
 
 ## Where we are
 
-**Phase 0 (foundations), week 1.** Core engine, templates, tools and the Android shell exist. Templates now checked against Chaman's real SMS: **94.7%** of bank/card/wallet transaction messages parsed, 0 wrong (Gate 1 target 95%).
+**Phase 0 (foundations), week 1.** Core engine, templates, tools and the Android shell exist. **Gate 1 passed:** 99.9% of bank/card/wallet transaction SMS in Chaman's real data parse correctly, 0 wrong. Own-account transfers are detected.
 
 | Area | Status |
 | --- | --- |
-| Shared KMP core (filter, parser, matcher, categorizer, modes, masking, insights, demo data, ignore rules) | Done, 54 tests passing |
-| Parser templates (`parser-templates/v1/templates.json`) | 46 templates (39 verified on real SMS) + 13 ignore rules for non-transactions |
+| Shared KMP core (filter, parser, matcher, categorizer, modes, masking, insights, demo data, ignore rules) | Done, 64 tests passing |
+| Parser templates (`parser-templates/v1/templates.json`) | 72 templates (65 verified on real SMS) + 22 ignore rules |
 | Corpus tools (`tools/mask_corpus.py`, `validate_templates.py`, `gen_bundled_templates.py`) | Done; mask reads `.xml`, `.adb.txt`, `.txt` |
 | Android app shell (tabs, Home, Activity + To review, Insights v1, Split + Add placeholders) | Built on Chaman's Mac, running on emulator |
 | iOS app | Starter only (`iosApp/project.yml` + SwiftUI demo screen); not built yet |
@@ -29,7 +29,8 @@ Update it at the end of every working session (newest entry on top of the log).
 
 1. **Chaman:** commit the `.gitignore` tightening (staged), open a PR from `setup/core-scaffold` to `main`.
 2. **Chaman:** commit the template work (staged). Export SMS from other family phones the same way when possible; send the bank / card / UPI app list per family member.
-3. **Claude:** close the last ~5% to pass Gate 1: self-transfer detection (own name / own accounts → TRANSFER), merchant aliases (BUNDL TECHNOLOGIES → Swiggy, DREAMPLUG → CRED, etc.), remaining small formats.
+3. **Claude:** merchant SMS as *enrichment* (Swiggy/Zepto/Flipkart/Airtel/Indane confirmations and refunds): attach merchant detail to the matching bank transaction instead of creating new ones; merchant aliases (BUNDL TECHNOLOGIES → Swiggy, etc.).
+3b. **Claude:** Settings/onboarding field "Your name as banks print it" (on-device only) feeding `SelfTransferDetector`.
 4. **Claude:** Add screen: keypad quick add + voice capture (blueprint S7, S8).
 5. **Claude:** 2-day storage spike: SQLDelight + SQLCipher on Android and iOS (fallback: iOS Data Protection).
 6. Then Phase 1 capture: Android SMS receiver + 6-month backfill, NotificationListenerService, access-mode onboarding (S2).
@@ -59,6 +60,12 @@ python3 tools/mask_corpus.py && python3 tools/validate_templates.py corpus/maske
 Working rules: security at every step (`docs/SECURITY.md`); no permission before its feature; all money logic in `shared/` (never in UI code); amounts are integer paise; templates are JSON data, regenerate the Kotlin copy with `tools/gen_bundled_templates.py` after edits.
 
 ## Log (newest first)
+
+### 16 Dec 2026 (Gate 1)
+- Branch `feature/sms-gate1`. 26 new templates (older HDFC / ICICI / SBI / SBI Card / PayZapp / Paytm Payments Bank / Kotak / Pluxee / MobiKwik formats) and 9 new ignore rules (reward points, failed payments, card delivery/activation, declined, resent alerts, promos).
+- Bank/card/wallet coverage on real SMS: 94.7% → **99.9%** (1,992 parsed, 2 unmatched), 0 wrong. Overall money-message coverage 82.3%; the rest are merchant/utility SMS (next step).
+- `SelfTransferDetector`: owner names (given by the user, kept on device) or a counterparty account whose last 4 digits match one of the user's own accounts → kind TRANSFER, so it is not spend/income and not reviewed. On Chaman's data: 73 transfers (~₹28 lakh) no longer counted as spending/income.
+- 64 core tests pass (10 new).
 
 ### 16 Dec 2026 (rename)
 - App renamed **Guptlekh → KuberLekh**. Play Store: no results for "kuberlekh"; kuberlekh.com and kuberlekh.in were free on 16 Dec 2026. KuberBook rejected (kuberbook.com / .in taken, many "Kuber" money apps).
