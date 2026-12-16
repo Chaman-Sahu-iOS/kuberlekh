@@ -22,7 +22,7 @@ Update it at the end of every working session (newest entry on top of the log).
 | Android app shell (tabs, Home, Activity + To review, Insights v1, Split + Add placeholders) | Built on Chaman's Mac, running on emulator |
 | iOS app | Starter only (`iosApp/project.yml` + SwiftUI demo screen); not built yet |
 | Encrypted storage (SQLDelight + SQLCipher) | Android done on `feature/encrypted-storage`; iOS driver to do |
-| Real capture (SMS receiver, notification listener, Shortcuts) | Not started (Phase 1) |
+| Real capture | Android SMS (import + live) on `feature/sms-capture`; notification listener, iOS Shortcuts to do |
 | Backend / sync / split | Not started (Phase 2) |
 
 ## Next steps (in order)
@@ -58,6 +58,14 @@ python3 tools/mask_corpus.py && python3 tools/validate_templates.py corpus/maske
 Working rules: security at every step (`docs/SECURITY.md`); no permission before its feature; all money logic in `shared/` (never in UI code); amounts are integer paise; templates are JSON data, regenerate the Kotlin copy with `tools/gen_bundled_templates.py` after edits.
 
 ## Log (newest first)
+
+### 17 Dec 2026 (Android SMS capture)
+- Branch `feature/sms-capture`. Permissions READ_SMS + RECEIVE_SMS, asked only from Settings → Bank SMS (with explanation; "Open app settings" if denied).
+- `SmsCapture.importInbox`: reads the last 6 months of DLT-sender SMS only (`address LIKE '__-%'`), oldest first, in batches of 100 on a background thread; remembers the last imported time. `SmsReceiver` logs new bank SMS as they arrive (works with the app closed; system-only broadcast).
+- `KuberLekhApplication` + `EngineHost`: one engine + encrypted DB per process, shared by screens and receiver; all access serialised; screens refresh when the receiver adds something.
+- Raw text only in memory while parsing; nothing stored but parsed fields; no INTERNET permission.
+- Play Store note: SMS permissions need Google's "SMS-based money management" declaration before any public release; fine for personal/family sideloading now.
+- Known: a message the receiver already logged may be read again by a later manual import; the duplicate matcher merges it into the same transaction.
 
 ### 17 Dec 2026 (encrypted storage)
 - Branch `feature/encrypted-storage`. SQLDelight 2.1.0 schema `Txn.sq` (parsed fields only, no raw SMS text) + `SqlTransactionStore` (loads once, writes through). Android opens it with SQLCipher 4.17.0 (`EncryptedDatabase.kt`): random 32-byte passphrase wrapped by a Keystore AES-GCM key; if the key is ever lost the app starts a fresh DB instead of crashing.
