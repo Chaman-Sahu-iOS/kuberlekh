@@ -1,11 +1,11 @@
-# Guptlekh: progress log
+# KuberLekh: progress log
 
 **Read this first when resuming in a new chat.** It says what is done, what is in progress and exactly where to start.
 Update it at the end of every working session (newest entry on top of the log).
 
-- App: **Guptlekh: Auto Expense Tracker**, tagline *Apna hisaab, apne paas*
-- Repo: `~/Personal/Git/guptlekh` → GitHub `Chaman-Sahu-iOS/guptlekh` (keep **private**)
-- Bundle / application id: `com.chamansahu.guptlekh`
+- App: **KuberLekh: Auto Expense Tracker**, tagline *Apna hisaab, apne paas*
+- Repo: `~/Personal/Git/kuberlekh` → GitHub `Chaman-Sahu-iOS/kuberlekh` (keep **private**)
+- Bundle / application id: `com.chamansahu.kuberlekh`
 - Plan doc (product + technical plan): https://claude.ai/artifact/XE87GbJaZ7rNeK9ruy6GnQ
 - Visual blueprint (screens, flows, data flow, security): https://claude.ai/artifact/PhTDtfkLN62K6aKwxKiicN
 - Security rules: `docs/SECURITY.md` · Decisions: `docs/DECISIONS.md`
@@ -39,12 +39,12 @@ Update it at the end of every working session (newest entry on top of the log).
 - Git identity is not configured in Claude's sandbox, so Claude stages but Chaman commits from his Mac.
 - Masked corpus (`corpus/masked/messages.jsonl`) stays only on the Mac (git-ignored); it still contains counterparty names and amounts.
 - AGP/Kotlin versions pinned to mid-2025 (`gradle/libs.versions.toml`); Android Studio may suggest upgrades. Upgrade together, then re-run tests.
-- App Store name reservation needs the paid Apple Developer Program (₹8,700/yr); deferred to iOS phase (~week 9). Domains guptlekh.in / .app / .com were free on 15 Dec 2026; consider buying. IP India trademark search still to do (needs OTP login).
+- App Store name reservation needs the paid Apple Developer Program (₹8,700/yr); deferred to iOS phase (~week 9). Domains kuberlekh.in / .app / .com were free on 15 Dec 2026; consider buying. IP India trademark search still to do (needs OTP login).
 
 ## How to resume
 
 ```bash
-cd ~/Personal/Git/guptlekh
+cd ~/Personal/Git/kuberlekh
 git status && git log --oneline -5
 ./gradlew :shared:jvmTest                 # core tests
 ./gradlew :androidApp:installDebug        # app on emulator / phone
@@ -58,6 +58,11 @@ python3 tools/mask_corpus.py && python3 tools/validate_templates.py corpus/maske
 Working rules: security at every step (`docs/SECURITY.md`); no permission before its feature; all money logic in `shared/` (never in UI code); amounts are integer paise; templates are JSON data, regenerate the Kotlin copy with `tools/gen_bundled_templates.py` after edits.
 
 ## Log (newest first)
+
+### 16 Dec 2026 (rename)
+- App renamed **Guptlekh → KuberLekh**. Play Store: no results for "kuberlekh"; kuberlekh.com and kuberlekh.in were free on 16 Dec 2026. KuberBook rejected (kuberbook.com / .in taken, many "Kuber" money apps).
+- Renamed on branch `chore/rename-kuberlekh`: packages `com.chamansahu.kuberlekh`, app id, `KuberLekhApp`, `KuberLekhTheme`, `Theme.KuberLekh`, iOS target + framework `KuberLekhCore`, docs. 54 tests still pass.
+- Still to do by Chaman: rename the GitHub repo and local folder, delete the old generated `iosApp/Guptlekh.xcodeproj`, uninstall the old app from the emulator (same id changes, so both would show).
 
 ### 16 Dec 2026 (templates on real data)
 - Exported Chaman's bank SMS via ADB (8,280 messages); masked on the Mac: 2,858 money messages kept, 282 OTPs and 5,023 non-money dropped. Raw export deleted afterwards.

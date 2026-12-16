@@ -7,11 +7,11 @@ plugins {
 }
 
 android {
-    namespace = "com.chamansahu.guptlekh"
+    namespace = "com.chamansahu.kuberlekh"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.chamansahu.guptlekh"
+        applicationId = "com.chamansahu.kuberlekh"
         minSdk = 26
         targetSdk = 36
         versionCode = 1

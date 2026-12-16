@@ -10,5 +10,5 @@
 | Dec 2026 | Minimum iOS 17; iOS 27 notification automations enabled by runtime OS check |
 | Dec 2026 | Storage: SQLDelight + SQLCipher; fall back to iOS file protection if the spike fails |
 | Dec 2026 | LLM fallback likely Claude API via backend proxy, masked + opt-in; final choice week 4 |
-| Dec 2026 | Name: Guptlekh: Auto Expense Tracker; tagline "Apna hisaab, apne paas"; bundle id com.chamansahu.guptlekh |
+| 16 Dec 2026 | Name: KuberLekh: Auto Expense Tracker; tagline "Apna hisaab, apne paas"; bundle id com.chamansahu.kuberlekh (renamed from Guptlekh; app not yet published, so no migration needed) |
 | Dec 2026 | Parser templates are JSON data with numbered capture groups (same regex on Android, iOS, Python tools) |

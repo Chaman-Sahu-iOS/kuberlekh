@@ -1,4 +1,4 @@
-# Guptlekh: Auto Expense Tracker
+# KuberLekh: Auto Expense Tracker
 
 *Apna hisaab, apne paas.* Every rupee logged for you: UPI, cards, shopping apps and cash. You only confirm.
 
@@ -31,7 +31,7 @@ Requirements: Android Studio (latest stable), JDK 17+, Xcode 16+ (for iOS), Pyth
 
 # iOS app
 brew install xcodegen
-cd iosApp && xcodegen && open Guptlekh.xcodeproj
+cd iosApp && xcodegen && open KuberLekh.xcodeproj
 ```
 
 On first sync Android Studio may offer to upgrade AGP, Kotlin or Compose versions in
