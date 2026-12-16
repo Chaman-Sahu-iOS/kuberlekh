@@ -30,6 +30,7 @@ import com.chamansahu.kuberlekh.ui.activity.ActivityScreen
 import com.chamansahu.kuberlekh.ui.add.AddScreen
 import com.chamansahu.kuberlekh.ui.home.HomeScreen
 import com.chamansahu.kuberlekh.ui.insights.InsightsScreen
+import com.chamansahu.kuberlekh.ui.settings.SettingsScreen
 import com.chamansahu.kuberlekh.ui.split.SplitScreen
 
 enum class Tab { HOME, ACTIVITY, ADD, SPLIT, INSIGHTS }
@@ -39,6 +40,7 @@ enum class Tab { HOME, ACTIVITY, ADD, SPLIT, INSIGHTS }
 @Composable
 fun KuberLekhApp(state: AppState) {
     var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
+    var showSettings by rememberSaveable { mutableStateOf(false) }
     val version = state.version
     val reviewCount = remember(version) { state.toReview().size }
 
@@ -47,12 +49,12 @@ fun KuberLekhApp(state: AppState) {
         bottomBar = {
             NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                 NavigationBarItem(
-                    selected = tab == Tab.HOME, onClick = { tab = Tab.HOME },
+                    selected = tab == Tab.HOME, onClick = { showSettings = false; tab = Tab.HOME },
                     icon = { Icon(painterResource(R.drawable.ic_home), contentDescription = null) },
                     label = { Text("Home") },
                 )
                 NavigationBarItem(
-                    selected = tab == Tab.ACTIVITY, onClick = { tab = Tab.ACTIVITY },
+                    selected = tab == Tab.ACTIVITY, onClick = { showSettings = false; tab = Tab.ACTIVITY },
                     icon = {
                         BadgedBox(badge = { if (reviewCount > 0) Badge { Text("$reviewCount") } }) {
                             Icon(painterResource(R.drawable.ic_activity), contentDescription = null)
@@ -61,7 +63,7 @@ fun KuberLekhApp(state: AppState) {
                     label = { Text("Activity") },
                 )
                 NavigationBarItem(
-                    selected = tab == Tab.ADD, onClick = { tab = Tab.ADD },
+                    selected = tab == Tab.ADD, onClick = { showSettings = false; tab = Tab.ADD },
                     icon = {
                         Box(
                             Modifier.size(44.dp).background(MaterialTheme.colorScheme.secondary, RoundedCornerShape(14.dp)),
@@ -75,20 +77,29 @@ fun KuberLekhApp(state: AppState) {
                     modifier = Modifier,
                 )
                 NavigationBarItem(
-                    selected = tab == Tab.SPLIT, onClick = { tab = Tab.SPLIT },
+                    selected = tab == Tab.SPLIT, onClick = { showSettings = false; tab = Tab.SPLIT },
                     icon = { Icon(painterResource(R.drawable.ic_split), contentDescription = null) },
                     label = { Text("Split") },
                 )
                 NavigationBarItem(
-                    selected = tab == Tab.INSIGHTS, onClick = { tab = Tab.INSIGHTS },
+                    selected = tab == Tab.INSIGHTS, onClick = { showSettings = false; tab = Tab.INSIGHTS },
                     icon = { Icon(painterResource(R.drawable.ic_insights), contentDescription = null) },
                     label = { Text("Insights") },
                 )
             }
         },
     ) { padding ->
+        if (showSettings) {
+            SettingsScreen(state, padding, onBack = { showSettings = false })
+            return@Scaffold
+        }
         when (tab) {
-            Tab.HOME -> HomeScreen(state, padding, onOpenReview = { tab = Tab.ACTIVITY }, onOpenInsights = { tab = Tab.INSIGHTS })
+            Tab.HOME -> HomeScreen(
+                state, padding,
+                onOpenReview = { tab = Tab.ACTIVITY },
+                onOpenInsights = { tab = Tab.INSIGHTS },
+                onOpenSettings = { showSettings = true },
+            )
             Tab.ACTIVITY -> ActivityScreen(state, padding)
             Tab.ADD -> AddScreen(state, padding, onDone = { tab = Tab.HOME })
             Tab.SPLIT -> SplitScreen(padding)

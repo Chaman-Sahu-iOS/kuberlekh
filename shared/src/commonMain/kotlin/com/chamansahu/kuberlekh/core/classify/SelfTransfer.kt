@@ -15,10 +15,15 @@ import com.chamansahu.kuberlekh.core.model.TxnKind
 class SelfTransferDetector(ownerNames: Collection<String> = emptyList()) {
     private val names: List<List<String>> = ownerNames.map(::tokens).filter { it.isNotEmpty() && it.joinToString("").length >= 3 }
 
-    fun isSelfTransfer(alert: ParsedAlert, ownAccounts: Set<String>): Boolean {
-        if (alert.kind == TxnKind.CARD_BILL_PAYMENT || alert.kind == TxnKind.REFUND) return false
-        val cp = alert.counterparty ?: return false
-        return matchesOwnerName(cp) || matchesOwnAccount(cp, ownAccounts - setOfNotNull(alert.accountLast4))
+    val hasNames: Boolean get() = names.isNotEmpty()
+
+    fun isSelfTransfer(alert: ParsedAlert, ownAccounts: Set<String>): Boolean =
+        isSelfTransfer(alert.kind, alert.counterparty, alert.accountLast4, ownAccounts)
+
+    fun isSelfTransfer(kind: TxnKind, counterparty: String?, accountLast4: String?, ownAccounts: Set<String>): Boolean {
+        if (kind == TxnKind.CARD_BILL_PAYMENT || kind == TxnKind.REFUND || kind == TxnKind.TRANSFER) return false
+        val cp = counterparty ?: return false
+        return matchesOwnerName(cp) || matchesOwnAccount(cp, ownAccounts - setOfNotNull(accountLast4))
     }
 
     fun matchesOwnerName(counterparty: String): Boolean {
@@ -42,11 +47,20 @@ class SelfTransferDetector(ownerNames: Collection<String> = emptyList()) {
         return name.indices.all { i -> cp[i] == name[i] || (cp[i].length == 1 && name[i].startsWith(cp[i])) }
     }
 
-    private companion object {
-        val TITLES = setOf("MR", "MRS", "MS", "MISS", "SHRI", "SMT", "DR")
-        val ACCOUNT_REF = Regex("""(?:\bA/?C\b|\bACCOUNT\b|\bACCT\b|[xX*]{2,}|\s-\s)\s*[xX*]*(\d{4})\b""", RegexOption.IGNORE_CASE)
+    companion object {
+        /**
+         * Cleans what the user typed in Settings: one name per entry, trimmed, duplicates and
+         * entries without at least two letters removed. Case is kept for display.
+         */
+        fun cleanNames(input: Collection<String>): List<String> =
+            input.map { it.trim().replace(Regex("\\s+"), " ") }
+                .filter { n -> n.count { it.isLetter() } >= 2 }
+                .distinctBy { it.uppercase() }
 
-        fun tokens(s: String): List<String> =
+        private val TITLES = setOf("MR", "MRS", "MS", "MISS", "SHRI", "SMT", "DR")
+        private val ACCOUNT_REF = Regex("""(?:\bA/?C\b|\bACCOUNT\b|\bACCT\b|[xX*]{2,}|\s-\s)\s*[xX*]*(\d{4})\b""", RegexOption.IGNORE_CASE)
+
+        private fun tokens(s: String): List<String> =
             s.uppercase().split(Regex("[^A-Z]+")).filter { it.isNotEmpty() && it !in TITLES }
     }
 }

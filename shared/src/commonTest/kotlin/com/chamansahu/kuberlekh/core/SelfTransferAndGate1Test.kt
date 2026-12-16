@@ -42,6 +42,28 @@ class SelfTransferAndGate1Test {
         assertFalse(SelfTransferDetector().matchesOwnerName("ASHA KUMARI VERMA"))
     }
 
+    @Test fun settingNamesLaterReMarksDraftsButNotConfirmed() {
+        val e = ExpenseEngine()
+        val draft = assertIs<IngestResult.Created>(e.ingest(TestData.sms("VM-HDFCBK", TestData.HDFC_UPI))).transaction
+        val confirmed = assertIs<IngestResult.Created>(e.ingest(TestData.sms("VM-HDFCBK",
+            TestData.HDFC_UPI.replace("Rs.60.00", "Rs.75.00").replace("432198765432", "432198765433"), at = TestData.T0 + 3_600_000))).transaction
+        e.confirm(confirmed.id, "food")
+        assertEquals(1, e.setOwnerNames(listOf("  ravi   kumar ")))
+        assertEquals(TxnKind.TRANSFER, e.transactions().single { it.id == draft.id }.kind)
+        assertEquals(TxnKind.SPEND, e.transactions().single { it.id == confirmed.id }.kind)
+        // New alerts use the names too.
+        val next = assertIs<IngestResult.Created>(e.ingest(TestData.sms("VM-HDFCBK",
+            TestData.HDFC_UPI.replace("Rs.60.00", "Rs.90.00").replace("432198765432", "432198765434"), at = TestData.T0 + 7_200_000))).transaction
+        assertEquals(TxnKind.TRANSFER, next.kind)
+    }
+
+    @Test fun cleanNamesTrimsAndDropsDuplicates() {
+        assertEquals(
+            listOf("Asha Kumari Verma", "Ravi"),
+            SelfTransferDetector.cleanNames(listOf(" Asha  Kumari Verma ", "ASHA KUMARI VERMA", "Ravi", "x", "  ")),
+        )
+    }
+
     @Test fun transferToOwnKnownAccountIsTransfer() {
         val e = ExpenseEngine()
         // An SBI alert tells us account 1234 is ours.
