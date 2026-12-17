@@ -3,6 +3,7 @@ package com.chamansahu.kuberlekh
 import android.app.Application
 import android.content.Context
 import com.chamansahu.kuberlekh.core.ExpenseEngine
+import com.chamansahu.kuberlekh.core.match.Enricher
 import com.chamansahu.kuberlekh.data.EncryptedDatabase
 import com.chamansahu.kuberlekh.data.SecureSettings
 import java.util.concurrent.CopyOnWriteArraySet
@@ -29,9 +30,10 @@ class EngineHost(private val context: Context) {
 
     private val engine: ExpenseEngine by lazy {
         val db = EncryptedDatabase.openStore(context, settings)
-        ExpenseEngine(store = db.transactions, rules = db.rules).also {
+        ExpenseEngine(store = db.transactions, rules = db.rules, enricher = Enricher(pending = db.pending)).also {
             it.setOwnerNames(settings.ownerNames())
             it.refreshDrafts() // brand names / categories for spends saved by older versions
+            it.releaseExpiredMerchantPayments(System.currentTimeMillis())
         }
     }
 

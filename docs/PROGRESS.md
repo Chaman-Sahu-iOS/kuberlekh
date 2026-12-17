@@ -60,6 +60,10 @@ Working rules: security at every step (`docs/SECURITY.md`); no permission before
 
 ## Log (newest first)
 
+### 17 Dec 2026 (waiting merchant messages saved)
+- Branch `feature/persist-pending`. Merchant messages waiting for their bank alert ("Swiggy order paid" before the bank SMS) are now stored in the encrypted DB (`pending_alert`, schema v3→v4 `3.sqm`; parsed fields only) via `PendingAlertStore`, so a restart doesn't lose them. Expired merchant payments become review drafts at app start and whenever the app is opened, not only when a new SMS arrives.
+- 99 core tests pass (+ jvmTest for pending persistence, Mac only).
+
 ### 17 Dec 2026 (first-run setup)
 - Crash fix: tapping "Allow SMS access" crashed ("Can only use lower 16 bits for requestCode"): androidx.biometric 1.1.0 brought androidx.fragment 1.2.x, whose FragmentActivity rejects modern permission request codes. Pinned `androidx.fragment:fragment-ktx` 1.8.6. (Affected any permission request since app lock, incl. Settings.)
 - "Skip setup" with no SMS and no notification access now warns: "Spends won't be tracked automatically … add every spend yourself with +" → Set up now / Skip, I'll add manually.

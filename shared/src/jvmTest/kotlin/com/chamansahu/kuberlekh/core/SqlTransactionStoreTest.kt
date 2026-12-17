@@ -6,6 +6,8 @@ import com.chamansahu.kuberlekh.core.model.PaymentMode
 import com.chamansahu.kuberlekh.core.model.SourceType
 import com.chamansahu.kuberlekh.core.model.TxnKind
 import com.chamansahu.kuberlekh.core.storage.SqlCategoryRuleStore
+import com.chamansahu.kuberlekh.core.storage.SqlPendingAlertStore
+import com.chamansahu.kuberlekh.core.match.Enricher
 import com.chamansahu.kuberlekh.core.storage.SqlTransactionStore
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -54,5 +56,15 @@ class SqlTransactionStoreTest {
         val next = (reopened.ingest(TestData.sms("AD-SBIUPI", TestData.SBI_UPI.replace("240.0", "99.0").replace("432112345678", "432112345679"),
             TestData.T0 + 7_200_000)) as IngestResult.Created).transaction
         assertEquals("food.eating_out", next.categoryId)
+    }
+
+    @Test fun waitingMerchantMessagesSurviveAReload() {
+        val driver = newDriver()
+        fun engine() = ExpenseEngine(store = SqlTransactionStore(driver), enricher = Enricher(pending = SqlPendingAlertStore(driver)))
+        val swiggyPaid = "Payment Confirmed! Your Swiggy Order #100000000000001 of Rs. 240.0 was successfully paid on 21/11/2026 at 09:14 PM. Txn ID: 500000000001. Enjoy your order!"
+        assertTrue(engine().ingest(TestData.sms("VM-SWIGGY", swiggyPaid, at = TestData.T0 - 60_000)) is IngestResult.Held)
+        val t = (engine().ingest(TestData.sms("AD-SBIUPI", TestData.SBI_UPI)) as IngestResult.Created).transaction
+        assertEquals("Swiggy · UDUPI CAFE", t.merchant)
+        assertTrue(SqlPendingAlertStore(driver).all().isEmpty())
     }
 }

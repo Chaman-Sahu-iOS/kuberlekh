@@ -1,0 +1,18 @@
+-- Version 3 → 4: merchant messages waiting for their bank alert survive restarts.
+CREATE TABLE pending_alert (
+    event_id TEXT NOT NULL PRIMARY KEY,
+    source TEXT NOT NULL,
+    template_id TEXT NOT NULL,
+    amount_paise INTEGER NOT NULL,
+    direction TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    mode TEXT NOT NULL,
+    account_last4 TEXT,
+    counterparty TEXT,
+    reference TEXT,
+    balance_paise INTEGER,
+    occurred_at INTEGER NOT NULL,
+    confidence REAL NOT NULL,
+    enrich_only INTEGER NOT NULL,
+    institution TEXT
+);

@@ -54,6 +54,8 @@ class MainActivity : FragmentActivity() {
 
     override fun onStart() {
         super.onStart()
+        // Merchant payments whose bank SMS never came become review drafts (also when no new SMS arrives).
+        Thread { engineHost.write { it.releaseExpiredMerchantPayments(System.currentTimeMillis()) } }.start()
         if (AppLock.shouldLock(this)) locked = true
         if (locked) askToUnlock()
     }
