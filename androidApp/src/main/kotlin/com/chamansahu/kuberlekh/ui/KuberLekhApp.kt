@@ -132,7 +132,7 @@ fun KuberLekhApp(state: AppState) {
             Tab.ACTIVITY -> ActivityScreen(state, padding, onOpen = { openTxnId = it })
             Tab.ADD -> AddScreen(state, padding, onDone = { tab = Tab.HOME })
             Tab.SPLIT -> SplitScreen(padding)
-            Tab.INSIGHTS -> InsightsScreen(state, padding)
+            Tab.INSIGHTS -> InsightsScreen(state, padding, onOpen = { openTxnId = it })
         }
     }
 }

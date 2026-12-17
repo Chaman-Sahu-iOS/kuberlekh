@@ -60,6 +60,12 @@ Working rules: security at every step (`docs/SECURITY.md`); no permission before
 
 ## Log (newest first)
 
+### 17 Dec 2026 (Insights v2)
+- Branch `feature/insights`. Shared `MonthInsights.report()` (any month): total, vs last month (same days for the current month, whole month for past ones), spends count, average per day, category groups with change vs last month and the categories inside, 6-month trend, top 5 payees (with their spend ids), totals by payment method. Same counting rules as Home (refunds subtract; transfers, investments, card bills, income, "not a spend" excluded).
+- Insights screen: month switcher (‹ ›, no future), summary with change chip, tappable 6-month bars, "Where it went" (tap for categories), "Top payees" (tap for each payment → detail), "How you paid".
+- Undo now restores the previous status (a To review card returns to review). Notices show as an app-wide snackbar.
+- 110 core tests pass.
+
 ### 17 Dec 2026 (transaction detail + past dates)
 - Base-phase plan agreed with Chaman: (1) transaction detail/edit, (3) past date for cash, (2) Insights v2, (4) search/filter. Backup/export is important but moved later; daily reminder later.
 - Branch `feature/txn-detail`. Tap any spend (Home recent, Activity list, review card header) → detail screen: payee, amount, date/time, paid with, type, reported by, reference; edit "Paid to" (with "use this name for all payments to this payee"), category (learned for the payee), note; amount and date for own entries; Not a spend (with Undo in Activity) / Count it again; Delete own entries (confirm).
