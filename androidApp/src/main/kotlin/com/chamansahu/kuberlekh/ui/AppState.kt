@@ -82,9 +82,44 @@ class AppState(
     var notice by mutableStateOf<String?>(null)
         private set
 
-    fun clearNotice() { notice = null }
+    fun clearNotice() { notice = null; lastIgnoredId = null }
 
     fun confirm(id: String) { host.write { it.confirm(id) } }
+
+    fun transaction(id: String): Transaction? = host.read { e -> e.transactions().firstOrNull { it.id == id } }
+
+    /** Detail screen "Save". Null fields are unchanged. */
+    fun saveEdit(
+        id: String, merchant: String?, categoryId: String?, note: String?,
+        amount: Money?, occurredAtMillis: Long?, rememberName: Boolean,
+    ) {
+        val others = host.write {
+            it.edit(id, com.chamansahu.kuberlekh.core.ExpenseEngine.Edit(
+                merchant = merchant, categoryId = categoryId, note = note, amount = amount,
+                occurredAtMillis = occurredAtMillis, rememberName = rememberName,
+            ))
+        }
+        notice = if (others > 0) "Saved. $others other payments to this payee were updated too." else "Saved."
+    }
+
+    fun deleteManual(id: String) { host.write { it.deleteManual(id) }; notice = "Entry deleted." }
+    fun restore(id: String) { host.write { it.restore(id) } }
+
+    /** Id of the last "Not a spend", for Undo. */
+    var lastIgnoredId by mutableStateOf<String?>(null)
+        private set
+
+    private var statusBeforeIgnore: com.chamansahu.kuberlekh.core.model.TxnStatus? = null
+
+    /** Undo puts it back exactly as it was: a To review card returns to To review. */
+    fun undoIgnore() {
+        val id = lastIgnoredId
+        val before = statusBeforeIgnore
+        if (id != null && before != null) host.write { it.restore(id, before) }
+        lastIgnoredId = null
+        statusBeforeIgnore = null
+        notice = null
+    }
 
     /** Confirms with the chosen category and remembers it for this merchant. */
     fun confirmWithCategory(id: String, categoryId: String) {
@@ -98,12 +133,17 @@ class AppState(
             else -> "Saved. $others more $name spends set to $cat, and future ones will be too."
         }
     }
-    fun ignore(id: String) { host.write { it.ignore(id) } }
+    fun ignore(id: String) {
+        statusBeforeIgnore = transaction(id)?.status
+        host.write { it.ignore(id) }
+        lastIgnoredId = id
+        notice = "Marked as not a spend."
+    }
     fun mergeDuplicate(id: String) { host.write { it.mergeDuplicate(id) } }
 
     /** A spend typed on the keypad or said aloud. The user has already confirmed the fields. */
-    fun addSpend(amount: Money, note: String, mode: PaymentMode, categoryId: String?) {
-        host.write { it.addManual(amount, note, mode, now(), categoryId) }
+    fun addSpend(amount: Money, note: String, mode: PaymentMode, categoryId: String?, occurredAtMillis: Long = now()) {
+        host.write { it.addManual(amount, note, mode, occurredAtMillis, categoryId) }
     }
 
     /** Turns spoken or typed text ("200 sabzi cash") into fields for the user to check. */

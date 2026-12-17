@@ -35,6 +35,11 @@ class SqlTransactionStore(driver: SqlDriver) : TransactionStore {
         cache[txn.id] = txn
     }
 
+    override fun delete(id: String) {
+        queries.deleteById(id)
+        cache.remove(id)
+    }
+
     override fun clear() {
         queries.deleteAll()
         cache.clear()
@@ -66,6 +71,8 @@ class SqlTransactionStore(driver: SqlDriver) : TransactionStore {
             split_id = t.splitId,
             enriched = if (t.enriched) 1L else 0L,
             institution = t.institution,
+            note = t.note,
+            merchant_key = t.merchantKey,
         )
 
         /** Returns null for a row written by a newer app version with values this version doesn't know. */
@@ -90,6 +97,8 @@ class SqlTransactionStore(driver: SqlDriver) : TransactionStore {
                 splitId = r.split_id,
                 enriched = r.enriched != 0L,
                 institution = r.institution,
+                note = r.note,
+                merchantKey = r.merchant_key,
             )
         }.getOrNull()
 

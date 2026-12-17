@@ -19,7 +19,9 @@ CREATE TABLE txn (
     possible_duplicate_of TEXT,
     split_id TEXT,
     enriched INTEGER NOT NULL DEFAULT 0,
-    institution TEXT
+    institution TEXT,
+    note TEXT,
+    merchant_key TEXT
 );
 
 CREATE INDEX txn_occurred_at ON txn(occurred_at);
@@ -33,3 +35,6 @@ VALUES ?;
 
 deleteAll:
 DELETE FROM txn;
+
+deleteById:
+DELETE FROM txn WHERE id = ?;

@@ -60,6 +60,13 @@ Working rules: security at every step (`docs/SECURITY.md`); no permission before
 
 ## Log (newest first)
 
+### 17 Dec 2026 (transaction detail + past dates)
+- Base-phase plan agreed with Chaman: (1) transaction detail/edit, (3) past date for cash, (2) Insights v2, (4) search/filter. Backup/export is important but moved later; daily reminder later.
+- Branch `feature/txn-detail`. Tap any spend (Home recent, Activity list, review card header) → detail screen: payee, amount, date/time, paid with, type, reported by, reference; edit "Paid to" (with "use this name for all payments to this payee"), category (learned for the payee), note; amount and date for own entries; Not a spend (with Undo in Activity) / Count it again; Delete own entries (confirm).
+- Engine: `edit()`, `deleteManual()`, `restore()`; `Transaction.note` and `merchantKey` (stable bank payee key, so renamed payees still match future SMS and learned categories); payee names in `merchant_alias`. Schema v4→v5 `4.sqm`.
+- Add screen: Today / Yesterday / 📅 Pick date (no future dates).
+- 106 core tests pass.
+
 ### 17 Dec 2026 (waiting merchant messages saved)
 - Branch `feature/persist-pending`. Merchant messages waiting for their bank alert ("Swiggy order paid" before the bank SMS) are now stored in the encrypted DB (`pending_alert`, schema v3→v4 `3.sqm`; parsed fields only) via `PendingAlertStore`, so a restart doesn't lose them. Expired merchant payments become review drafts at app start and whenever the app is opened, not only when a new SMS arrives.
 - 99 core tests pass (+ jvmTest for pending persistence, Mac only).

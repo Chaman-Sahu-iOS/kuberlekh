@@ -43,6 +43,7 @@ interface TransactionStore {
     fun all(): List<Transaction>
     fun get(id: String): Transaction?
     fun upsert(txn: Transaction)
+    fun delete(id: String)
     /** Deletes everything ("Delete all data" in Settings). */
     fun clear()
 }
@@ -52,6 +53,7 @@ class InMemoryTransactionStore : TransactionStore {
     override fun all() = items.values.toList()
     override fun get(id: String) = items[id]
     override fun upsert(txn: Transaction) { items[txn.id] = txn }
+    override fun delete(id: String) { items.remove(id) }
     override fun clear() = items.clear()
 }
 
@@ -169,11 +171,12 @@ class ExpenseEngine(
     }
 
     /** Cash and other manual entries (keypad or voice). The user typed it, so it is confirmed. */
-    fun addManual(amount: Money, merchant: String, mode: PaymentMode, occurredAtMillis: Long, categoryId: String? = null): Transaction {
+    fun addManual(amount: Money, merchant: String, mode: PaymentMode, occurredAtMillis: Long, categoryId: String? = null, note: String? = null): Transaction {
         require(amount.paise > 0) { "amount must be positive" }
         val txn = Transaction(
             id = ids.next(), amount = amount, myShare = amount, direction = Direction.DEBIT,
             kind = TxnKind.SPEND, mode = mode, accountLast4 = null, merchant = merchant.trim(),
+            merchantKey = MerchantNames.key(merchant), note = note?.trim()?.ifEmpty { null },
             categoryId = categoryId ?: categoryFor(merchant), occurredAtMillis = occurredAtMillis,
             status = TxnStatus.CONFIRMED, sourceEventIds = emptyList(), sourceTypes = setOf(SourceType.MANUAL),
             reference = null, confidence = 1.0,
@@ -188,30 +191,94 @@ class ExpenseEngine(
      */
     fun confirm(id: String, categoryId: String? = null): Transaction? {
         val t = update(id) { it.copy(status = TxnStatus.CONFIRMED, categoryId = categoryId ?: it.categoryId, possibleDuplicateOf = null) }
-        if (t != null && categoryId != null) teach(t.merchant, categoryId)
+        if (t != null && categoryId != null) teach(keyOf(t), categoryId)
         return t
     }
 
     /** Like [confirm] with a category; returns how many other spends at this merchant were updated too. */
     fun confirmAndLearn(id: String, categoryId: String): Int {
         val t = update(id) { it.copy(status = TxnStatus.CONFIRMED, categoryId = categoryId, possibleDuplicateOf = null) } ?: return 0
-        return teach(t.merchant, categoryId)
+        return teach(keyOf(t), categoryId)
     }
 
     /** Remembers merchant → category and applies it to unconfirmed spends at that merchant. */
-    private fun teach(merchant: String?, categoryId: String): Int {
-        val key = MerchantNames.key(merchant) ?: return 0
+    private fun keyOf(t: Transaction): String? = t.merchantKey ?: MerchantNames.key(t.merchant)
+
+    private fun teach(key: String?, categoryId: String): Int {
+        if (key == null) return 0
         rules.put(key, categoryId)
         var changed = 0
         for (t in store.all()) {
             if (t.status != TxnStatus.DRAFT || t.categoryId == categoryId) continue
             if (t.kind != TxnKind.SPEND && t.kind != TxnKind.REFUND) continue
-            if (MerchantNames.key(t.merchant) != key) continue
+            if (keyOf(t) != key) continue
             store.upsert(t.copy(categoryId = categoryId))
             changed++
         }
         return changed
     }
+
+    /** What the user changed on the transaction detail screen. Null = unchanged. */
+    data class Edit(
+        val merchant: String? = null,
+        val categoryId: String? = null,
+        val note: String? = null,
+        /** Only for spends the user added (cash, keypad, voice); bank amounts come from the bank. */
+        val amount: Money? = null,
+        val occurredAtMillis: Long? = null,
+        /** Use the new name for every payment to this payee, past and future. */
+        val rememberName: Boolean = true,
+    )
+
+    /**
+     * Saves the user's edits and confirms the transaction. A new category is remembered for the payee
+     * (other unconfirmed spends there update too); a new name, if [Edit.rememberName], renames this
+     * payee everywhere. Returns how many other transactions changed.
+     */
+    fun edit(id: String, e: Edit): Int {
+        val t = store.get(id) ?: return 0
+        val key = keyOf(t)
+        val manual = SourceType.MANUAL in t.sourceTypes
+        val newName = e.merchant?.trim()?.takeIf { it.isNotEmpty() }
+        val renamed = newName != null && newName != t.merchant
+        var others = 0
+        store.upsert(t.copy(
+            merchant = if (renamed) newName else t.merchant,
+            categoryId = e.categoryId ?: t.categoryId,
+            note = e.note?.trim()?.takeIf { it.isNotEmpty() } ?: if (e.note != null) null else t.note,
+            amount = if (manual && e.amount != null && e.amount.paise > 0) e.amount else t.amount,
+            myShare = if (manual && e.amount != null && e.amount.paise > 0) e.amount else t.myShare,
+            occurredAtMillis = if (manual && e.occurredAtMillis != null) e.occurredAtMillis else t.occurredAtMillis,
+            merchantKey = key,
+            status = TxnStatus.CONFIRMED,
+            possibleDuplicateOf = null,
+        ))
+        if (renamed && e.rememberName && key != null) {
+            rules.putName(key, newName!!)
+            for (o in store.all()) {
+                if (o.id == id || keyOf(o) != key || o.merchant == newName) continue
+                store.upsert(o.copy(merchant = newName, merchantKey = key))
+                others++
+            }
+        }
+        if (e.categoryId != null && e.categoryId != t.categoryId) others += teach(key, e.categoryId)
+        return others
+    }
+
+    /** Removes a spend the user added by hand. Bank-reported ones can only be marked "not a spend". */
+    fun deleteManual(id: String): Boolean {
+        val t = store.get(id) ?: return false
+        if (SourceType.MANUAL !in t.sourceTypes) return false
+        store.delete(id)
+        return true
+    }
+
+    /**
+     * Brings back something marked "not a spend". Undo passes the status it had before (a To review
+     * item goes back to To review); "Count it again" on the detail screen confirms it.
+     */
+    fun restore(id: String, toStatus: TxnStatus = TxnStatus.CONFIRMED): Transaction? =
+        update(id) { it.copy(status = if (toStatus == TxnStatus.IGNORED) TxnStatus.CONFIRMED else toStatus) }
 
     /**
      * Re-applies brand names, not-spending kinds (investments, card bills) and categories to
@@ -313,10 +380,11 @@ class ExpenseEngine(
         val baseKind = if (a.kind == TxnKind.UNKNOWN && a.direction == Direction.DEBIT) TxnKind.SPEND else a.kind
         // "DREAMPLUG TECHN" (CRED) is a card bill, "SHAREMARKET" an investment: not spending.
         val kind = if (brand?.kind != null && a.direction == Direction.DEBIT && baseKind == TxnKind.SPEND) brand.kind else baseKind
-        val merchant = brand?.name ?: a.counterparty
+        val key = MerchantNames.key(a.counterparty)
+        val merchant = key?.let { rules.names()[it] } ?: brand?.name ?: a.counterparty
         return Transaction(
             id = ids.next(), amount = a.amount, myShare = a.amount, direction = a.direction, kind = kind,
-            mode = a.mode, accountLast4 = a.accountLast4, merchant = merchant, institution = a.institution,
+            mode = a.mode, accountLast4 = a.accountLast4, merchant = merchant, institution = a.institution, merchantKey = key,
             categoryId = categoryFor(a.counterparty), occurredAtMillis = a.occurredAtMillis,
             status = TxnStatus.DRAFT, sourceEventIds = listOf(a.eventId), sourceTypes = setOf(a.source),
             reference = a.reference,

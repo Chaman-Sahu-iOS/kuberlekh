@@ -7,12 +7,18 @@ package com.chamansahu.kuberlekh.core.categorize
 interface CategoryRuleStore {
     fun all(): Map<String, String>
     fun put(merchantKey: String, categoryId: String)
+    /** Names the user gave payees ("B121 SECTOR 5" → "Milk vendor"). */
+    fun names(): Map<String, String>
+    fun putName(merchantKey: String, name: String)
     fun clear()
 }
 
 class InMemoryCategoryRuleStore : CategoryRuleStore {
     private val rules = LinkedHashMap<String, String>()
+    private val aliases = LinkedHashMap<String, String>()
     override fun all(): Map<String, String> = rules
     override fun put(merchantKey: String, categoryId: String) { rules[merchantKey] = categoryId }
-    override fun clear() = rules.clear()
+    override fun names(): Map<String, String> = aliases
+    override fun putName(merchantKey: String, name: String) { aliases[merchantKey] = name }
+    override fun clear() { rules.clear(); aliases.clear() }
 }
