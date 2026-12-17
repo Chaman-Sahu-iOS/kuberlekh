@@ -42,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.chamansahu.kuberlekh.core.categorize.CategoryCatalog
+import com.chamansahu.kuberlekh.core.insights.TransactionFilter
 import com.chamansahu.kuberlekh.core.model.Transaction
 import com.chamansahu.kuberlekh.core.model.TxnStatus
 import com.chamansahu.kuberlekh.ui.AppState
@@ -58,6 +59,9 @@ fun ActivityScreen(state: AppState, contentPadding: PaddingValues, onOpen: (Stri
     val olderCount = remember(version) { state.olderToReviewCount() }
     val all = remember(version) { state.transactions().filter { it.status != TxnStatus.IGNORED } }
     val byDay = remember(all) { all.groupBy { dayOf(it.occurredAtMillis) } }
+    var filter by remember { mutableStateOf(TransactionFilter()) }
+    val current = remember { state.currentYearMonth() }
+    val results = remember(version, filter) { if (filter.isActive) state.search(filter) else null }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -69,6 +73,28 @@ fun ActivityScreen(state: AppState, contentPadding: PaddingValues, onOpen: (Stri
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item { Text("Activity", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold) }
+        item { SearchAndFilters(filter, current, onChange = { filter = it }) }
+
+        if (results != null) {
+            item {
+                Text(
+                    "${results.transactions.size} ${if (results.transactions.size == 1) "result" else "results"}" +
+                        if (!filter.onlyNotSpends) " · ${results.spendTotal.format()} spent" else "",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+            if (results.transactions.isEmpty()) item {
+                Text("Nothing matches. Try fewer words or clear a filter.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            items(results.transactions, key = { "s-" + it.id }) { t ->
+                SectionCard {
+                    TransactionRow(t, "${dayOf(t.occurredAtMillis)} · ${sourceLine(t)}", Modifier.clickable { onOpen(t.id) })
+                }
+            }
+            return@LazyColumn
+        }
+
         if (review.isNotEmpty()) {
             item {
                 Text(

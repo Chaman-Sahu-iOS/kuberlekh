@@ -60,6 +60,11 @@ Working rules: security at every step (`docs/SECURITY.md`); no permission before
 
 ## Log (newest first)
 
+### 17 Dec 2026 (search + filters)
+- Branch `feature/search`. Shared `Search.run(txns, TransactionFilter)`: words match payee, note, bank/app, reference, category and payment method; a number matches the amount (₹240 → "240") or account ··1234; filters for month, category group, payment method, and "Not a spend" (to find and bring something back). Results latest first with the spend total.
+- Activity: search box + chips (Any month ▾, Any category ▾, Paid with ▾, Not a spend, Clear). While searching, the list shows only results ("N results · ₹X spent"); tap → detail.
+- Base phase on Android is now complete except backup/export (agreed: later, important) and daily reminder (later). 113 core tests pass.
+
 ### 17 Dec 2026 (Insights v2)
 - Branch `feature/insights`. Shared `MonthInsights.report()` (any month): total, vs last month (same days for the current month, whole month for past ones), spends count, average per day, category groups with change vs last month and the categories inside, 6-month trend, top 5 payees (with their spend ids), totals by payment method. Same counting rules as Home (refunds subtract; transfers, investments, card bills, income, "not a spend" excluded).
 - Insights screen: month switcher (‹ ›, no future), summary with change chip, tappable 6-month bars, "Where it went" (tap for categories), "Top payees" (tap for each payment → detail), "How you paid".
