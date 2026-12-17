@@ -1,18 +1,27 @@
 package com.chamansahu.kuberlekh
 
+import android.content.pm.ApplicationInfo
 import android.os.Bundle
 import android.view.WindowManager
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import android.content.pm.ApplicationInfo
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.fragment.app.FragmentActivity
+import com.chamansahu.kuberlekh.security.AppLock
 import com.chamansahu.kuberlekh.ui.AppState
 import com.chamansahu.kuberlekh.ui.KuberLekhApp
+import com.chamansahu.kuberlekh.ui.LockScreen
 import com.chamansahu.kuberlekh.ui.theme.KuberLekhTheme
 import java.util.TimeZone
 
-class MainActivity : ComponentActivity() {
+// FragmentActivity (not ComponentActivity) because the system unlock prompt needs it.
+class MainActivity : FragmentActivity() {
     private lateinit var state: AppState
+    private var locked by mutableStateOf(false)
+    private var lockMessage by mutableStateOf<String?>(null)
+    private var prompting = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -25,10 +34,35 @@ class MainActivity : ComponentActivity() {
         // Engine + encrypted database live in the Application, shared with the SMS receiver.
         val debuggable = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
         state = AppState(applicationContext, engineHost, offsetMinutes, debuggable)
+        locked = AppLock.shouldLock(this)
 
         setContent {
-            KuberLekhTheme { KuberLekhApp(state) }
+            KuberLekhTheme {
+                // While locked nothing from the app is composed, so no amounts or names are drawn.
+                if (locked) LockScreen(lockMessage, onUnlock = ::askToUnlock) else KuberLekhApp(state)
+            }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (AppLock.shouldLock(this)) locked = true
+        if (locked) askToUnlock()
+    }
+
+    override fun onStop() {
+        AppLock.onBackground()
+        super.onStop()
+    }
+
+    private fun askToUnlock() {
+        if (prompting) return // the PIN screen pauses this activity; don't ask twice when it returns
+        prompting = true
+        lockMessage = null
+        AppLock.prompt(this, "Unlock KuberLekh",
+            onSuccess = { prompting = false; AppLock.unlocked(); locked = false },
+            onFail = { prompting = false; lockMessage = it },
+        )
     }
 
     override fun onDestroy() {
