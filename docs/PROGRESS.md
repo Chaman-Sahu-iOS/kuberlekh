@@ -61,6 +61,8 @@ Working rules: security at every step (`docs/SECURITY.md`); no permission before
 ## Log (newest first)
 
 ### 17 Dec 2026 (first-run setup)
+- Crash fix: tapping "Allow SMS access" crashed ("Can only use lower 16 bits for requestCode"): androidx.biometric 1.1.0 brought androidx.fragment 1.2.x, whose FragmentActivity rejects modern permission request codes. Pinned `androidx.fragment:fragment-ktx` 1.8.6. (Affected any permission request since app lock, incl. Settings.)
+- "Skip setup" with no SMS and no notification access now warns: "Spends won't be tracked automatically … add every spend yourself with +" → Set up now / Skip, I'll add manually.
 - Branch `feature/onboarding`. Blueprint S2: Welcome → Bank SMS (allow → starts 6-month import) → Payment app notifications (opens Android's access screen; re-checks on return) → Your names (comma-separated, encrypted) → App lock → "You're set" with the resulting mode (Full auto / SMS / Notifications / Manual) explained. Every step can be skipped ("Skip setup" / "Not now"); everything stays changeable in Me. Shown once (`Onboarding.done_v1`), after the app lock if that is on.
 
 ### 17 Dec 2026 (app lock)

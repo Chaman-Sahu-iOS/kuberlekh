@@ -22,6 +22,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -74,6 +75,27 @@ fun OnboardingScreen(state: AppState, onFinish: () -> Unit) {
     var names by rememberSaveable { mutableStateOf(state.ownerNames().joinToString(", ")) }
     var lockOn by remember { mutableStateOf(AppLock.isOn(context)) }
     var message by remember { mutableStateOf<String?>(null) }
+    var confirmSkip by remember { mutableStateOf(false) }
+
+    // Skipping with no SMS and no notification access means nothing is logged automatically: say so plainly.
+    fun skipSetup() {
+        if (state.smsAllowed() || state.notificationsAllowed()) onFinish() else confirmSkip = true
+    }
+    if (confirmSkip) {
+        AlertDialog(
+            onDismissRequest = { confirmSkip = false },
+            title = { Text("Spends won't be tracked automatically") },
+            text = {
+                Text(
+                    "Without access to bank SMS or payment app notifications, KuberLekh can't log your spends " +
+                        "on its own. You'll need to add every spend yourself with + (keypad or voice).\n\n" +
+                        "You can turn on automatic tracking any time from Me.",
+                )
+            },
+            confirmButton = { TextButton(onClick = { confirmSkip = false; step = 1 }) { Text("Set up now") } },
+            dismissButton = { TextButton(onClick = { confirmSkip = false; onFinish() }) { Text("Skip, I'll add manually") } },
+        )
+    }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
@@ -100,7 +122,7 @@ fun OnboardingScreen(state: AppState, onFinish: () -> Unit) {
                             if (i <= step) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline, CircleShape))
                     }
                 }
-                if (step < STEPS) TextButton(onClick = onFinish) { Text("Skip setup") }
+                if (step < STEPS) TextButton(onClick = { skipSetup() }) { Text("Skip setup") }
             }
             Spacer(Modifier.height(24.dp))
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
