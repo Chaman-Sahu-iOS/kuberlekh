@@ -60,6 +60,12 @@ Working rules: security at every step (`docs/SECURITY.md`); no permission before
 
 ## Log (newest first)
 
+### 17 Dec 2026 (your own categories)
+- Branch `feature/custom-categories`. Users can make categories ("Pet care", "Gym"): name + which group it belongs to (decides colour and where it shows in Insights). Ids are `custom.<uuid>`; names 1–30 letters, no duplicates of built-in or own names, max 50.
+- Shared: `CategoryCatalog` = built-in + custom (`setCustom`, `customInfo`, `nameProblem`, `cleanName`; a deleted custom id reads as Uncategorised). `CategoryRuleStore` keeps them (`customCategories`, `putCustomCategory`, `deleteCustomCategory` also drops payee rules pointing at it). `ExpenseEngine.addCategory / deleteCategory / countIn`; engine start loads them into the catalogue; Delete all data wipes them.
+- DB v5→6: `custom_category` table (`5.sqm`, `CustomCategory.sq`), encrypted like the rest.
+- UI: "+ New category" chip in Add, review "More…" picker (creates and confirms) and detail "All categories"; Settings → "Your categories" lists them with Delete (says how many spends become Uncategorised). 119 core tests pass.
+
 ### 17 Dec 2026 (search + filters)
 - Branch `feature/search`. Shared `Search.run(txns, TransactionFilter)`: words match payee, note, bank/app, reference, category and payment method; a number matches the amount (₹240 → "240") or account ··1234; filters for month, category group, payment method, and "Not a spend" (to find and bring something back). Results latest first with the spend total.
 - Activity: search box + chips (Any month ▾, Any category ▾, Paid with ▾, Not a spend, Clear). While searching, the list shows only results ("N results · ₹X spent"); tap → detail.

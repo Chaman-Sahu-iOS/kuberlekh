@@ -10,7 +10,8 @@ data class CategoryInfo(val id: String, val name: String, val group: String, val
 object CategoryCatalog {
     const val UNCATEGORISED = "uncategorised"
 
-    val all: List<CategoryInfo> = listOf(
+    /** Categories that ship with the app. */
+    val builtIn: List<CategoryInfo> = listOf(
         CategoryInfo(Categories.FOOD_DELIVERY, "Food › Delivery", "food", "Food delivery"),
         CategoryInfo(Categories.FOOD_EATING_OUT, "Food › Eating out", "food", "Eating out"),
         CategoryInfo(Categories.GROCERIES_QUICK, "Groceries › Quick commerce", "groceries", "Groceries · Zepto, Blinkit…"),
@@ -42,8 +43,54 @@ object CategoryCatalog {
         "travel" to "Travel", "other" to "Other",
     )
 
-    private val byId = all.associateBy { it.id }
+    const val CUSTOM_PREFIX = "custom."
+    const val MAX_NAME_LENGTH = 30
+    const val MAX_CUSTOM = 50
 
-    fun info(id: String?): CategoryInfo = byId[id ?: UNCATEGORISED] ?: CategoryInfo(id ?: UNCATEGORISED, id ?: "Uncategorised", "other")
+    private val builtInById = builtIn.associateBy { it.id }
+
+    /** Categories the user made; set by the engine from its store, replaced as a whole. */
+    @kotlin.concurrent.Volatile
+    private var custom: List<CategoryInfo> = emptyList()
+
+    /** Built-in categories, then the user's own, with Uncategorised last. */
+    val all: List<CategoryInfo>
+        get() = builtIn.filter { it.id != UNCATEGORISED } + custom + builtInById.getValue(UNCATEGORISED)
+
+    val customCategories: List<CategoryInfo> get() = custom
+
+    fun setCustom(list: List<CategoryInfo>) { custom = list.toList() }
+
+    fun isCustom(id: String?): Boolean = id?.startsWith(CUSTOM_PREFIX) == true
+
+    /** Builds a user category; [name] is what the user typed, [group] one of [groupNames]. */
+    fun customInfo(id: String, name: String, group: String): CategoryInfo {
+        val g = if (group in groupNames) group else "other"
+        val full = if (g == "other") name else "${groupNames.getValue(g)} › $name"
+        return CategoryInfo(id, full, g, name)
+    }
+
+    /** Why [name] can't be a new category, or null if it can. Shown to the user as is. */
+    fun nameProblem(name: String): String? {
+        val n = cleanName(name)
+        return when {
+            n.isEmpty() -> "Type a name"
+            n.length > MAX_NAME_LENGTH -> "Keep it under $MAX_NAME_LENGTH letters"
+            custom.size >= MAX_CUSTOM -> "You can have up to $MAX_CUSTOM of your own categories"
+            all.any { it.short.equals(n, ignoreCase = true) || it.name.equals(n, ignoreCase = true) } -> "\"$n\" already exists"
+            else -> null
+        }
+    }
+
+    /** Trims and collapses spaces; drops control characters. */
+    fun cleanName(name: String): String =
+        name.filter { !it.isISOControl() }.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.joinToString(" ")
+
+    fun info(id: String?): CategoryInfo {
+        val key = id ?: UNCATEGORISED
+        return builtInById[key] ?: custom.firstOrNull { it.id == key }
+            // A category the user deleted reads as Uncategorised.
+            ?: if (isCustom(key)) builtInById.getValue(UNCATEGORISED) else CategoryInfo(key, key, "other")
+    }
     fun groupOf(id: String?): String = info(id).group
 }

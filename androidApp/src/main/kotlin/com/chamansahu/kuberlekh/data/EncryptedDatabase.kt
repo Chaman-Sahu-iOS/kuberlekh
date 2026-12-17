@@ -38,7 +38,8 @@ object EncryptedDatabase {
             name = NAME,
             factory = SupportOpenHelperFactory(key),
         )
-        // Schema upgrades (v1→2 learned rules, v2→3 bank/app name, v3→4 waiting merchant messages) run here automatically.
+        // Schema upgrades (v1→2 learned rules, v2→3 bank/app name, v3→4 waiting merchant messages,
+        // v4→5 notes and payee names, v5→6 your own categories) run here automatically.
         val transactions = SqlTransactionStore(driver) // reads all rows now, so a wrong key fails here
         return Stores(transactions, SqlCategoryRuleStore(driver) { System.currentTimeMillis() }, SqlPendingAlertStore(driver))
     }

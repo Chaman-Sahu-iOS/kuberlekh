@@ -15,6 +15,7 @@ import com.chamansahu.kuberlekh.core.model.TxnKind
 import com.chamansahu.kuberlekh.core.review.ReviewReason
 import com.chamansahu.kuberlekh.core.review.reviewReason
 import com.chamansahu.kuberlekh.ui.Dot
+import com.chamansahu.kuberlekh.ui.category.NewCategoryChip
 import com.chamansahu.kuberlekh.ui.MerchantAvatar
 import com.chamansahu.kuberlekh.ui.prettyMerchant
 import com.chamansahu.kuberlekh.ui.sourceLine
@@ -194,7 +195,7 @@ private fun ReviewCard(t: Transaction, state: AppState, onOpen: (String) -> Unit
             (listOfNotNull(t.categoryId) + state.frequentCategories()).distinct().take(6)
         }
         if (showAll) {
-            CategoryPicker { state.confirmWithCategory(t.id, it) }
+            CategoryPicker(state) { state.confirmWithCategory(t.id, it) }
         } else {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 quick.forEach { id ->
@@ -230,7 +231,7 @@ private fun reasonText(reason: ReviewReason, t: Transaction): String = when (rea
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CategoryPicker(onPick: (String) -> Unit) {
+private fun CategoryPicker(state: AppState, onPick: (String) -> Unit) {
     val choices = CategoryCatalog.all.filter { it.id != CategoryCatalog.UNCATEGORISED }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         choices.forEach { c ->
@@ -241,5 +242,6 @@ private fun CategoryPicker(onPick: (String) -> Unit) {
                 leadingIcon = { Dot(AppColors.group(c.group)) },
             )
         }
+        NewCategoryChip(state, onCreated = onPick)
     }
 }

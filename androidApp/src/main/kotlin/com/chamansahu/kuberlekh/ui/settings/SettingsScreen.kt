@@ -44,6 +44,11 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.chamansahu.kuberlekh.ui.AppState
+import com.chamansahu.kuberlekh.ui.theme.AppColors
+import com.chamansahu.kuberlekh.ui.category.NewCategoryChip
+import com.chamansahu.kuberlekh.ui.Dot
+import com.chamansahu.kuberlekh.core.categorize.CategoryCatalog
+import androidx.compose.foundation.layout.padding
 import com.chamansahu.kuberlekh.ui.SectionCard
 
 @Composable
@@ -81,12 +86,33 @@ fun SettingsScreen(state: AppState, contentPadding: PaddingValues, onBack: () ->
         if (smsAllowed) state.importSms()
     }
     var dataMessage by remember { mutableStateOf<String?>(null) }
+    var deleteCategory by remember { mutableStateOf<Pair<String, String>?>(null) }
+
+    deleteCategory?.let { (id, label) ->
+        val used = remember(id) { state.countInCategory(id) }
+        AlertDialog(
+            onDismissRequest = { deleteCategory = null },
+            title = { Text("Delete “$label”?") },
+            text = {
+                Text(
+                    if (used == 0) "No spends use it." else
+                        "$used spends use it. They'll become Uncategorised and payees will no longer be filed under it."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { state.deleteCategory(id); deleteCategory = null }) {
+                    Text("Delete", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { deleteCategory = null }) { Text("Cancel") } },
+        )
+    }
 
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text("Delete all data?") },
-            text = { Text("Every transaction on this phone will be deleted. This can't be undone. Your names in Settings are kept.") },
+            text = { Text("Every transaction, learned payee and your own categories on this phone will be deleted. This can't be undone. Your names in Settings are kept.") },
             confirmButton = {
                 TextButton(onClick = {
                     state.deleteAllData()
@@ -294,6 +320,33 @@ fun SettingsScreen(state: AppState, contentPadding: PaddingValues, onBack: () ->
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+        }
+        item {
+            SectionCard {
+                Text("Your categories", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                val custom = remember(state.version) { state.customCategories() }
+                if (custom.isEmpty()) {
+                    Text(
+                        "Make your own with “+ New category” when you pick a category, or here.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                custom.forEach { c ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Dot(AppColors.group(c.group))
+                        Column(Modifier.weight(1f).padding(start = 8.dp)) {
+                            Text(c.short, style = MaterialTheme.typography.bodyMedium)
+                            Text(CategoryCatalog.groupNames[c.group] ?: "Other", style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        TextButton(onClick = { deleteCategory = c.id to c.short }) {
+                            Text("Delete", color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
+                NewCategoryChip(state) { }
             }
         }
         item {
