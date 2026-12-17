@@ -8,6 +8,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.chamansahu.kuberlekh.EngineHost
+import com.chamansahu.kuberlekh.capture.NotificationSamples
+import com.chamansahu.kuberlekh.capture.PaymentNotificationListener
 import com.chamansahu.kuberlekh.capture.SmsCapture
 import com.chamansahu.kuberlekh.core.classify.SelfTransferDetector
 import com.chamansahu.kuberlekh.core.demo.DemoData
@@ -85,8 +87,17 @@ class AppState(
 
     fun smsAllowed(): Boolean = SmsCapture.allowed(context)
 
+    fun notificationsAllowed(): Boolean = PaymentNotificationListener.enabled(context)
+
     fun captureMode(): CaptureMode =
-        CaptureModeResolver.resolve(CaptureCapabilities(sms = smsAllowed(), notifications = false, email = false))
+        CaptureModeResolver.resolve(CaptureCapabilities(sms = smsAllowed(), notifications = notificationsAllowed(), email = false))
+
+    // Debug-only masked notification samples (for writing templates).
+    val canCollectSamples: Boolean get() = NotificationSamples.available(context)
+    fun samplesOn(): Boolean = NotificationSamples.isOn(context)
+    fun setSamplesOn(on: Boolean) = NotificationSamples.setOn(context, on)
+    fun sampleCount(): Int = NotificationSamples.count(context)
+    fun clearSamples() = NotificationSamples.clear(context)
 
     /** Reads bank SMS from the inbox on a background thread (first time: last 6 months). */
     fun importSms() {

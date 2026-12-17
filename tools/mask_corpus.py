@@ -5,7 +5,10 @@ Input : corpus/raw/ in any of these formats
   *.xml       SMS Backup & Restore export
   *.adb.txt   output of: adb shell "content query --uri content://sms/inbox --projection address:date:body ..."
   *.txt       hand-copied messages, one per line:  SENDER | message text
-Output: corpus/masked/messages.jsonl  (one money message per line, personal details masked)
+  *.notif.txt payment-app notifications from the debug sample collector:  PACKAGE | text
+Output: corpus/masked/messages.jsonl       (SMS; one money message per line, personal details masked)
+        corpus/masked/notifications.jsonl  (notifications, same format with source NOTIFICATION)
+An output file is only rewritten when that kind of input is present.
 
 SECURITY:
 - corpus/raw/ is git-ignored; never commit it. Delete raw files once masked.
@@ -21,6 +24,14 @@ import xml.etree.ElementTree as ET
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 RAW = ROOT / "corpus/raw"
 OUT = ROOT / "corpus/masked/messages.jsonl"
+OUT_NOTIF = ROOT / "corpus/masked/notifications.jsonl"
+
+# Same allowlist as AlertFilter.DEFAULT_NOTIFICATION_PACKAGES (shared/.../parse/AlertFilter.kt).
+NOTIF_PACKAGES = {
+    "com.google.android.apps.nbu.paisa.user", "com.phonepe.app", "net.one97.paytm", "in.org.npci.upiapp",
+    "com.dreamplug.androidapp", "in.swiggy.android", "com.application.zomato", "com.zeptoconsumerapp",
+    "com.grofers.customerapp", "in.amazon.mShop.android.shopping", "com.flipkart.android",
+}
 
 HEADER = re.compile(r"^[A-Z]{2}-[A-Z0-9]{3,9}(-[A-Z])?$", re.I)
 OTP = re.compile(r"\b(otp|one[\s-]?time\s+pass(word|code)|verification\s+code|passcode)\b", re.I)
@@ -49,8 +60,10 @@ def mask(text: str) -> str:
     text = re.sub(r"(?<![\d,./-])\d{4,}(?![\d,/-])", digits, text)
     return text
 
-def keep(sender: str, body: str):
-    if not HEADER.match(sender.strip()): return "chat_or_unknown_sender"
+def keep(sender: str, body: str, source: str = "SMS"):
+    if source == "NOTIFICATION":
+        if sender.strip() not in NOTIF_PACKAGES: return "not_allowlisted_app"
+    elif not HEADER.match(sender.strip()): return "chat_or_unknown_sender"
     if OTP.search(body): return "otp"
     if not MONEY_VERB.search(body): return "not_money"
     if PROMO.search(body) and not re.search(r"(rs\.?|inr|₹)\s?\d", body, re.I): return "promo"
@@ -88,26 +101,37 @@ def read_any(path):
     if p.endswith(".txt"): return read_txt(p)
     return []
 
+def write_jsonl(path, rows, label):
+    path.write_text("\n".join(json.dumps(k, ensure_ascii=False) for k in rows) + ("\n" if rows else ""), encoding="utf-8")
+    print(f"kept {len(rows)} {label} -> {path.relative_to(ROOT)}")
+
 def main():
     files = sorted(f for f in glob.glob(str(RAW / "*")) if f.endswith((".xml", ".txt")))
     if not files:
-        sys.exit("Put SMS exports (.xml, .adb.txt or .txt) in corpus/raw/ first.")
-    kept, dropped, seen = [], {}, set()
+        sys.exit("Put SMS exports (.xml, .adb.txt, .txt) or notification samples (.notif.txt) in corpus/raw/ first.")
+    out = {"SMS": [], "NOTIFICATION": []}
+    dropped, seen = {}, set()
     for f in files:
+        source = "NOTIFICATION" if f.endswith(".notif.txt") else "SMS"
         for sender, body, date in read_any(f):
-            reason = keep(sender, body)
+            reason = keep(sender, body, source)
             if reason:
                 dropped[reason] = dropped.get(reason, 0) + 1
                 continue
             masked = mask(body)
-            if masked in seen: continue
-            seen.add(masked)
-            kept.append({"id": f"m{len(kept)+1}", "source": "SMS", "sender": sender.strip().upper(),
+            if (source, masked) in seen: continue
+            seen.add((source, masked))
+            rows = out[source]
+            prefix = "n" if source == "NOTIFICATION" else "m"
+            rows.append({"id": f"{prefix}{len(rows)+1}", "source": source,
+                         "sender": sender.strip() if source == "NOTIFICATION" else sender.strip().upper(),
                          "receivedAt": date, "text": masked})
-    OUT.write_text("\n".join(json.dumps(k, ensure_ascii=False) for k in kept) + "\n", encoding="utf-8")
-    print(f"read {len(files)} file(s); kept {len(kept)} money messages -> {OUT.relative_to(ROOT)}")
+    if any(not f.endswith(".notif.txt") for f in files):
+        write_jsonl(OUT, out["SMS"], "SMS money messages")
+    if any(f.endswith(".notif.txt") for f in files):
+        write_jsonl(OUT_NOTIF, out["NOTIFICATION"], "notifications")
     print("dropped:", dropped)
-    print("Next: python3 tools/validate_templates.py corpus/masked/messages.jsonl")
+    print("Next: python3 tools/validate_templates.py corpus/masked/<file>.jsonl")
     print("SECURITY: now delete the files in corpus/raw/.")
 
 if __name__ == "__main__":

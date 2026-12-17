@@ -22,7 +22,7 @@ Update it at the end of every working session (newest entry on top of the log).
 | Android app shell (tabs, Home, Activity + To review, Insights v1, Split + Add placeholders) | Built on Chaman's Mac, running on emulator |
 | iOS app | Starter only (`iosApp/project.yml` + SwiftUI demo screen); not built yet |
 | Encrypted storage (SQLDelight + SQLCipher) | Android done on `feature/encrypted-storage`; iOS driver to do |
-| Real capture | Android SMS (import + live) on `feature/sms-capture`; notification listener, iOS Shortcuts to do |
+| Real capture | Android SMS (import + live) done; payment-app notifications on `feature/notifications`; iOS Shortcuts to do |
 | Backend / sync / split | Not started (Phase 2) |
 
 ## Next steps (in order)
@@ -35,6 +35,7 @@ Update it at the end of every working session (newest entry on top of the log).
 
 ## Open items / blockers
 
+- Before starting the iOS app: walk Chaman through the iPhone capture flow first (Shortcuts "Message" automation for bank SMS, iOS 27 notification automations, what the user sets up, limits vs Android) and agree on it.
 - **Chaman (reminder set for 19 Dec):** buy kuberlekh.com + kuberlekh.in; run IP India trademark search for classes 9 and 36 (Kuber Accounting exists).
 - Git identity is not configured in Claude's sandbox, so Claude stages but Chaman commits from his Mac.
 - Masked corpus (`corpus/masked/messages.jsonl`) stays only on the Mac (git-ignored); it still contains counterparty names and amounts.
@@ -58,6 +59,13 @@ python3 tools/mask_corpus.py && python3 tools/validate_templates.py corpus/maske
 Working rules: security at every step (`docs/SECURITY.md`); no permission before its feature; all money logic in `shared/` (never in UI code); amounts are integer paise; templates are JSON data, regenerate the Kotlin copy with `tools/gen_bundled_templates.py` after edits.
 
 ## Log (newest first)
+
+### 17 Dec 2026 (payment notifications)
+- Branch `feature/notifications`. `PaymentNotificationListener` (NotificationListenerService): reads only allowlisted payment apps (GPay, PhonePe, Paytm, BHIM, CRED, Swiggy, Zomato, Zepto, Blinkit, Amazon, Flipkart), package checked before any text is read; duplicates of re-posted notifications skipped; merged with bank SMS by the matcher.
+- Settings → Payment app notifications: opens Android's Notification access screen; explains "Allow restricted settings" for sideloaded apps (Android 13+); shows capture mode (Full auto / SMS only / ...). Status re-checked on resume.
+- Debug-only, off by default: "Collect masked samples (testing)" writes masked notification text to app-private `files/notif-samples.txt` (max 500 lines) so templates can be written for real formats.
+- `tools/mask_corpus.py` reads `*.notif.txt` → `corpus/masked/notifications.jsonl` and no longer overwrites `messages.jsonl` when only notification files are present.
+- Notification templates (gpay/phonepe/swiggy) are still unverified: collect samples on Chaman's phone, then write/verify templates.
 
 ### 17 Dec 2026 (Android SMS capture)
 - Branch `feature/sms-capture`. Permissions READ_SMS + RECEIVE_SMS, asked only from Settings → Bank SMS (with explanation; "Open app settings" if denied).
