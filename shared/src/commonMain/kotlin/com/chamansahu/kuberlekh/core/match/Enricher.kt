@@ -23,10 +23,10 @@ class Enricher(
     private val paymentWindowMillis: Long = 6 * HOUR,
     private val refundWindowMillis: Long = 10 * DAY,
     private val maxPending: Int = 200,
+    /** Where waiting merchant messages live. The app passes the database one so they survive restarts. */
+    private val pending: PendingAlertStore = InMemoryPendingAlertStore(),
 ) {
-    private val pending = ArrayDeque<ParsedAlert>()
-
-    val pendingCount: Int get() = pending.size
+    val pendingCount: Int get() = pending.all().size
 
     fun clear() = pending.clear()
 
@@ -40,16 +40,18 @@ class Enricher(
     }
 
     fun hold(a: ParsedAlert) {
-        if (pending.any { it.amount == a.amount && it.direction == a.direction && it.counterparty == a.counterparty &&
-                abs(it.occurredAtMillis - a.occurredAtMillis) <= window(a) }) return
-        pending.addLast(a)
-        while (pending.size > maxPending) pending.removeFirst()
+        val waiting = pending.all()
+        if (waiting.any { it.eventId == a.eventId || (it.amount == a.amount && it.direction == a.direction &&
+                it.counterparty == a.counterparty && abs(it.occurredAtMillis - a.occurredAtMillis) <= window(a)) }) return
+        pending.add(a)
+        val extra = waiting.size + 1 - maxPending
+        if (extra > 0) waiting.sortedBy { it.occurredAtMillis }.take(extra).forEach { pending.remove(it.eventId) }
     }
 
     /** A new bank transaction arrived: is a merchant message already waiting for it? */
     fun takePendingFor(t: Transaction): ParsedAlert? {
-        val a = pending.filter { fits(it, t) }.minByOrNull { abs(it.occurredAtMillis - t.occurredAtMillis) } ?: return null
-        pending.remove(a)
+        val a = pending.all().filter { fits(it, t) }.minByOrNull { abs(it.occurredAtMillis - t.occurredAtMillis) } ?: return null
+        pending.remove(a.eventId)
         return a
     }
 
@@ -58,9 +60,9 @@ class Enricher(
      * expired refunds are simply forgotten.
      */
     fun releaseExpired(nowMillis: Long): List<ParsedAlert> {
-        val expired = pending.filter { nowMillis - it.occurredAtMillis > window(it) }
+        val expired = pending.all().filter { nowMillis - it.occurredAtMillis > window(it) }
         if (expired.isEmpty()) return emptyList()
-        pending.removeAll(expired.toSet())
+        expired.forEach { pending.remove(it.eventId) }
         return expired.filter { it.direction == Direction.DEBIT }
     }
 

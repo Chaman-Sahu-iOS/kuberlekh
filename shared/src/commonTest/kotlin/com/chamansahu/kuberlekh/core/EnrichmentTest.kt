@@ -76,3 +76,17 @@ class EnrichmentTest {
         assertEquals("UDUPI CAFE", e.transactions().single().merchant)
     }
 }
+
+class PendingSurvivesRestartTest {
+    @Test fun waitingMerchantMessageIsKeptAcrossRestart() {
+        val txns = InMemoryTransactionStore()
+        val pending = com.chamansahu.kuberlekh.core.match.InMemoryPendingAlertStore()
+        fun engine() = ExpenseEngine(store = txns, enricher = com.chamansahu.kuberlekh.core.match.Enricher(pending = pending))
+        val swiggyPaid = "Payment Confirmed! Your Swiggy Order #100000000000001 of Rs. 240.0 was successfully paid on 21/11/2026 at 09:14 PM. Txn ID: 500000000001. Enjoy your order!"
+        assertIs<IngestResult.Held>(engine().ingest(TestData.sms("VM-SWIGGY", swiggyPaid, at = TestData.T0 - 60_000)))
+        // App restarted: a new engine over the same stores.
+        val created = assertIs<IngestResult.Created>(engine().ingest(TestData.sms("AD-SBIUPI", TestData.SBI_UPI)))
+        assertEquals("Swiggy · UDUPI CAFE", created.transaction.merchant)
+        assertTrue(pending.all().isEmpty())
+    }
+}
