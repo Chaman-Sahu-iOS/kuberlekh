@@ -37,14 +37,15 @@ object SmsCapture {
     data class ImportResult(val read: Int, val saved: Int)
 
     /**
-     * Imports bank SMS newer than the last import (first time: the last [IMPORT_DAYS] days).
-     * Call on a background thread; [onProgress] gets the number of messages read so far.
+     * Reads bank SMS from the last [IMPORT_DAYS] days. Safe to run again: messages already saved are
+     * recognised by their id and not counted twice (re-reading also fills details older versions
+     * didn't keep, like the bank name). Call on a background thread.
      */
     fun importInbox(context: Context, host: EngineHost, onProgress: (Int) -> Unit = {}): ImportResult {
         if (!allowed(context)) return ImportResult(0, 0)
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val floor = System.currentTimeMillis() - IMPORT_DAYS * 86_400_000L
-        val since = maxOf(prefs.getLong(KEY_LAST_IMPORTED, 0L), floor)
+        val since = floor
 
         val events = ArrayList<RawEvent>()
         context.contentResolver.query(

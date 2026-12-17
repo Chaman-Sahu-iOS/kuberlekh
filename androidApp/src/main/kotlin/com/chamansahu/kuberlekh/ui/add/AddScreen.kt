@@ -159,7 +159,7 @@ fun AddScreen(state: AppState, contentPadding: PaddingValues, onDone: () -> Unit
                             categoryId = if (categoryId == c.id) null else c.id
                             categoryPicked = true
                         },
-                        label = { Text(c.name.substringAfter("› ")) },
+                        label = { Text(c.short) },
                         leadingIcon = { Dot(AppColors.group(c.group)) },
                     )
                 }
@@ -208,7 +208,7 @@ fun AddScreen(state: AppState, contentPadding: PaddingValues, onDone: () -> Unit
             Button(
                 onClick = {
                     val a = amount ?: return@Button
-                    val label = note.trim().ifEmpty { CategoryCatalog.info(categoryId).name.substringAfter("› ").takeIf { categoryId != null } ?: "Cash spend" }
+                    val label = note.trim().ifEmpty { CategoryCatalog.info(categoryId).short.takeIf { categoryId != null } ?: "Cash spend" }
                     state.addSpend(a, label, mode, categoryId)
                     amountText = ""; note = ""; categoryId = null; categoryPicked = false; heard = null
                     onDone()

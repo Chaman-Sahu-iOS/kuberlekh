@@ -71,6 +71,8 @@ data class ParsedAlert(
     val confidence: Double,
     /** From a merchant message: only adds detail to a matching transaction. */
     val enrichOnly: Boolean = false,
+    /** Who sent the alert, from the template: "HDFC Bank", "Google Pay", "Swiggy". */
+    val institution: String? = null,
 )
 
 /** One real money movement, however many alerts reported it. */
@@ -98,6 +100,8 @@ data class Transaction(
     val splitId: String? = null,
     /** A merchant message (order paid / refund processed) has already named this transaction. */
     val enriched: Boolean = false,
+    /** Where it was reported: "HDFC Bank", or "HDFC Bank · Google Pay" when an app notification matched too. */
+    val institution: String? = null,
 ) {
     /** Only spends need a category; money coming in, transfers and card bill payments never ask "who is this?". */
     val needsReview: Boolean

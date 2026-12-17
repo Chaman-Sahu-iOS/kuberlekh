@@ -65,6 +65,7 @@ class SqlTransactionStore(driver: SqlDriver) : TransactionStore {
             possible_duplicate_of = t.possibleDuplicateOf,
             split_id = t.splitId,
             enriched = if (t.enriched) 1L else 0L,
+            institution = t.institution,
         )
 
         /** Returns null for a row written by a newer app version with values this version doesn't know. */
@@ -88,6 +89,7 @@ class SqlTransactionStore(driver: SqlDriver) : TransactionStore {
                 possibleDuplicateOf = r.possible_duplicate_of,
                 splitId = r.split_id,
                 enriched = r.enriched != 0L,
+                institution = r.institution,
             )
         }.getOrNull()
 

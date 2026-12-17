@@ -1,0 +1,2 @@
+-- Version 2 → 3: who reported each transaction ("HDFC Bank", "Google Pay").
+ALTER TABLE txn ADD COLUMN institution TEXT;

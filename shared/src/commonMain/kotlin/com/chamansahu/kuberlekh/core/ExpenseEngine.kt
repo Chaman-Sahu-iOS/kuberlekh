@@ -83,6 +83,14 @@ class ExpenseEngine(
         }
         // Mentions money but is not a transaction (request, reminder, statement): never stored, never reviewed.
         if (ignoreRules.any { it.matches(event.sender, event.text) }) return IngestResult.Dropped(event.id, DropReason.INFORMATIONAL)
+        // The same message read again (e.g. "Import last 6 months" twice): never count it twice;
+        // just fill in anything an older version didn't save.
+        store.all().firstOrNull { event.id in it.sourceEventIds }?.let { existing ->
+            val again = parser.parse(event)
+            val filled = if (existing.institution == null && again?.institution != null) existing.copy(institution = again.institution) else existing
+            if (filled != existing) store.upsert(filled)
+            return IngestResult.Merged(filled)
+        }
         val parsed = parser.parse(event) ?: return IngestResult.Unparsed(event)
         if (parsed.enrichOnly) return enrich(parsed)
         // Money between the user's own accounts is a transfer, not spending or income.
@@ -273,7 +281,7 @@ class ExpenseEngine(
      */
     fun recentToReview(nowMillis: Long, windowDays: Int = REVIEW_WINDOW_DAYS): List<Transaction> {
         val from = nowMillis - windowDays * DAY_MILLIS
-        return toReview().filter { it.occurredAtMillis >= from }
+        return toReview().filter { it.occurredAtMillis >= from }.sortedByDescending { it.occurredAtMillis } // latest first
     }
 
     fun olderToReview(nowMillis: Long, windowDays: Int = REVIEW_WINDOW_DAYS): List<Transaction> {
@@ -308,7 +316,7 @@ class ExpenseEngine(
         val merchant = brand?.name ?: a.counterparty
         return Transaction(
             id = ids.next(), amount = a.amount, myShare = a.amount, direction = a.direction, kind = kind,
-            mode = a.mode, accountLast4 = a.accountLast4, merchant = merchant,
+            mode = a.mode, accountLast4 = a.accountLast4, merchant = merchant, institution = a.institution,
             categoryId = categoryFor(a.counterparty), occurredAtMillis = a.occurredAtMillis,
             status = TxnStatus.DRAFT, sourceEventIds = listOf(a.eventId), sourceTypes = setOf(a.source),
             reference = a.reference,
@@ -326,7 +334,13 @@ class ExpenseEngine(
             a.source == SourceType.NOTIFICATION || a.source == SourceType.EMAIL -> "${t.merchant} · $detail"
             else -> t.merchant
         }
+        val institution = when {
+            t.institution == null -> a.institution
+            a.institution == null || t.institution.contains(a.institution) -> t.institution
+            else -> "${t.institution} · ${a.institution}"
+        }
         return t.copy(
+            institution = institution,
             accountLast4 = t.accountLast4 ?: a.accountLast4,
             reference = t.reference ?: a.reference,
             mode = if (t.mode == PaymentMode.UNKNOWN) a.mode else t.mode,

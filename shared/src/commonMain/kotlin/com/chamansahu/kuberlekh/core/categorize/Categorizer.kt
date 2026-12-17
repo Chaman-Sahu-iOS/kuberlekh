@@ -18,6 +18,11 @@ object Categories {
     const val PERSONAL_CARE = "personal.care"
     const val GIFTS_DONATIONS = "gifts.donations"
     const val INVESTMENTS = "money.investments"
+    const val SHOPPING_STORE = "shopping.store"
+    const val HOME_RENT = "home.rent"
+    const val BILLS_INSURANCE = "bills.insurance"
+    const val EDUCATION = "education.fees"
+    const val TRAVEL = "travel.trips"
 }
 
 data class UserRule(val pattern: Regex, val categoryId: String)

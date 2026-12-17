@@ -1,6 +1,23 @@
 package com.chamansahu.kuberlekh.ui.activity
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.FilterChip
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.style.TextOverflow
+import com.chamansahu.kuberlekh.core.model.TxnKind
+import com.chamansahu.kuberlekh.core.review.ReviewReason
+import com.chamansahu.kuberlekh.core.review.reviewReason
+import com.chamansahu.kuberlekh.ui.Dot
+import com.chamansahu.kuberlekh.ui.MerchantAvatar
+import com.chamansahu.kuberlekh.ui.prettyMerchant
+import com.chamansahu.kuberlekh.ui.sourceLine
+import com.chamansahu.kuberlekh.ui.theme.AppColors
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -11,7 +28,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -31,7 +47,6 @@ import com.chamansahu.kuberlekh.ui.AppState
 import com.chamansahu.kuberlekh.ui.SectionCard
 import com.chamansahu.kuberlekh.ui.TransactionRow
 import com.chamansahu.kuberlekh.ui.dayOf
-import com.chamansahu.kuberlekh.ui.paidWith
 import com.chamansahu.kuberlekh.ui.timeOf
 
 /** All spends, with the review queue pinned on top. Review lives here so the tab bar has room for Split. */
@@ -103,7 +118,7 @@ fun ActivityScreen(state: AppState, contentPadding: PaddingValues) {
                 )
             }
             item(key = "l-$day") {
-                SectionCard { list.forEach { t -> TransactionRow(t, "${paidWith(t)} · ${timeOf(t.occurredAtMillis)}") } }
+                SectionCard { list.forEach { t -> TransactionRow(t, "${sourceLine(t)} · ${timeOf(t.occurredAtMillis)}") } }
             }
         }
     }
@@ -111,40 +126,84 @@ fun ActivityScreen(state: AppState, contentPadding: PaddingValues) {
 
 @Composable
 private fun ReviewCard(t: Transaction, state: AppState) {
+    val reason = t.reviewReason()
+    var showAll by remember(t.id) { mutableStateOf(false) }
+    val name = prettyMerchant(t.merchant)
     SectionCard {
-        TransactionRow(t, "${paidWith(t)} · ${timeOf(t.occurredAtMillis)}")
-        when {
-            t.possibleDuplicateOf != null -> {
-                Text("Looks like a spend you already have. Same amount, minutes apart.", style = MaterialTheme.typography.bodySmall)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { state.confirm(t.id) }, modifier = Modifier.weight(1f)) { Text("Keep both") }
-                    Button(onClick = { state.mergeDuplicate(t.id) }, modifier = Modifier.weight(1f)) { Text("Merge") }
-                }
+        // Who, when, how much
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            MerchantAvatar(name, CategoryCatalog.groupOf(t.categoryId))
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("${dayOf(t.occurredAtMillis)} · ${timeOf(t.occurredAtMillis)}", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            t.categoryId == null -> {
-                Text("Who is this? Pick a category", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
-                CategoryPicker { categoryId -> state.confirmWithCategory(t.id, categoryId) }
-                OutlinedButton(onClick = { state.ignore(t.id) }) { Text("Not a spend") }
+            Text(
+                (if (t.kind == TxnKind.REFUND) "+" else "") + t.myShare.format(),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+        // Where it came from and how it was paid: "HDFC Bank · Card ··7123", "SBI · UPI · A/c ··3346"
+        Text(sourceLine(t), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Dot(AppColors.group(CategoryCatalog.groupOf(t.categoryId)))
+            Spacer(Modifier.width(8.dp))
+            Text(
+                if (t.categoryId == null) "No category yet" else CategoryCatalog.info(t.categoryId).name,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+            )
+        }
+        // Why we're asking
+        Text(reasonText(reason, t), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+
+        if (reason == ReviewReason.POSSIBLE_DUPLICATE) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { state.confirm(t.id) }, modifier = Modifier.weight(1f)) { Text("Keep both") }
+                Button(onClick = { state.mergeDuplicate(t.id) }, modifier = Modifier.weight(1f)) { Text("Merge") }
             }
-            else -> {
-                var changing by remember(t.id) { mutableStateOf(false) }
-                Text(
-                    "${CategoryCatalog.info(t.categoryId).name} · ${(t.confidence * 100).toInt()}% sure",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (changing) {
-                    CategoryPicker { categoryId -> state.confirmWithCategory(t.id, categoryId) }
-                } else {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { state.ignore(t.id) }, modifier = Modifier.weight(1f)) { Text("Ignore") }
-                        OutlinedButton(onClick = { changing = true }, modifier = Modifier.weight(1f)) { Text("Change") }
-                        Button(onClick = { state.confirm(t.id) }, modifier = Modifier.weight(1f)) { Text("Confirm") }
-                    }
+            return@SectionCard
+        }
+
+        // One tap = this category, remembered for this payee. Suggested first, then the ones you use most.
+        val quick = remember(t.id, state.version) {
+            (listOfNotNull(t.categoryId) + state.frequentCategories()).distinct().take(6)
+        }
+        if (showAll) {
+            CategoryPicker { state.confirmWithCategory(t.id, it) }
+        } else {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                quick.forEach { id ->
+                    val info = CategoryCatalog.info(id)
+                    FilterChip(
+                        selected = id == t.categoryId,
+                        onClick = { state.confirmWithCategory(t.id, id) },
+                        label = { Text(info.short) },
+                        leadingIcon = { Dot(AppColors.group(info.group)) },
+                    )
                 }
+                AssistChip(onClick = { showAll = true }, label = { Text("More…") })
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = { state.ignore(t.id) }) { Text("Not a spend") }
+            Spacer(Modifier.weight(1f))
+            if (t.categoryId != null) {
+                Button(onClick = { state.confirm(t.id) }) { Text("Confirm") }
             }
         }
     }
+}
+
+private fun reasonText(reason: ReviewReason, t: Transaction): String = when (reason) {
+    ReviewReason.POSSIBLE_DUPLICATE -> "Looks like a spend you already have: same amount, minutes apart."
+    ReviewReason.NO_BANK_ALERT -> "${prettyMerchant(t.merchant)} said you paid, but no bank SMS came. Paid from another account or wallet? " +
+        "Pick a category to keep it, or tap Not a spend."
+    ReviewReason.NO_PAYEE -> "The bank SMS doesn't say who was paid. What was it for?"
+    ReviewReason.NEW_PAYEE -> "First time paying ${prettyMerchant(t.merchant)}. Pick a category once; next time it's automatic."
+    ReviewReason.NOT_SURE -> "Not fully sure about this one. Confirm or pick another category."
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -153,9 +212,12 @@ private fun CategoryPicker(onPick: (String) -> Unit) {
     val choices = CategoryCatalog.all.filter { it.id != CategoryCatalog.UNCATEGORISED }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         choices.forEach { c ->
-            FilledTonalButton(onClick = { onPick(c.id) }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)) {
-                Text(c.name.substringAfter("› ").ifBlank { c.name }, style = MaterialTheme.typography.labelMedium)
-            }
+            FilterChip(
+                selected = false,
+                onClick = { onPick(c.id) },
+                label = { Text(c.short) },
+                leadingIcon = { Dot(AppColors.group(c.group)) },
+            )
         }
     }
 }

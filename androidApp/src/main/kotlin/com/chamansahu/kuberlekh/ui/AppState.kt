@@ -56,6 +56,18 @@ class AppState(
     fun transactions(): List<Transaction> = host.read { it.transactions() }
     /** To review = last 30 days only; older unreviewed ones are summarised separately. */
     fun toReview(): List<Transaction> = host.read { it.recentToReview(now()) }
+    /** The categories you use most (confirmed spends), topped up with common ones. Shown first in review. */
+    fun frequentCategories(): List<String> {
+        val used = host.read { e ->
+            e.transactions().filter { it.status == com.chamansahu.kuberlekh.core.model.TxnStatus.CONFIRMED && it.categoryId != null }
+                .groupingBy { it.categoryId!! }.eachCount().entries.sortedByDescending { it.value }.map { it.key }
+        }
+        val common = listOf(
+            "groceries.daily", "food.eating_out", "groceries.quick_commerce", "food.delivery", "shopping.online", "transport.cab",
+        )
+        return (used + common).distinct().take(8)
+    }
+
     fun olderToReviewCount(): Int = host.read { it.olderToReview(now()).size }
 
     /** Marks older unreviewed spends as reviewed (they keep their category, or stay Uncategorised). */
@@ -77,7 +89,7 @@ class AppState(
         val merchant = host.read { e -> e.transactions().firstOrNull { it.id == id }?.merchant }
         val others = host.write { it.confirmAndLearn(id, categoryId) }
         val name = com.chamansahu.kuberlekh.ui.prettyMerchant(merchant)
-        val cat = com.chamansahu.kuberlekh.core.categorize.CategoryCatalog.info(categoryId).name.substringAfter("› ")
+        val cat = com.chamansahu.kuberlekh.core.categorize.CategoryCatalog.info(categoryId).short
         notice = when (others) {
             0 -> "Saved. Future $name spends will go to $cat automatically."
             1 -> "Saved. 1 more $name spend set to $cat, and future ones will be too."

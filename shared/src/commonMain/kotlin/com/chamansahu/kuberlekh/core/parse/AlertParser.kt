@@ -33,6 +33,7 @@ class AlertParser(templates: List<ParserTemplate>) {
                 occurredAtMillis = event.receivedAtMillis,
                 confidence = t.confidence,
                 enrichOnly = t.role == TemplateRole.ENRICH,
+                institution = t.institution,
             )
         }
         return null

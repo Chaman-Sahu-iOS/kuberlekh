@@ -67,6 +67,9 @@ Working rules: security at every step (`docs/SECURITY.md`); no permission before
 - 93 core tests pass (+ jvmTest for rule persistence, Mac only).
 - Follow-up after Chaman's phone showed 216 → 197 to review: ran the shared engine on the masked corpus on the Mac (simulator jar in git-ignored `build/claude-sim/`). Last 6 months: 194 to review, 188 of them "no category" (UPI to people/small shops, and ~100s of Central Bank plain "A/c debited" SMS with no payee at all). Changes: To review now shows the last 30 days only (≈25 on this data) with an "older spends" card and "Mark older ones as reviewed"; Home badge counts the same window. Verified wallet/credit templates raised to 0.9 confidence; Central Bank / SBI plain debits are SPEND (0.85). Payment-app notifications will name future Central Bank payments.
 - 94 core tests pass.
+- Review cards redesigned (Chaman's request): payee + amount, date and time, source line ("HDFC Bank · Card ··7123", "SBI · UPI · A/c ··3346", "Added by you · Cash"), current/suggested category, a plain reason (`core/review/ReviewReason`: possible duplicate / no bank SMS / no payee in SMS / first time at this payee / not sure), one-tap category chips (suggested + your most used, "More…" for all), Not a spend, Confirm. Latest on top.
+- Transactions now keep `institution` (bank/app name; schema v2→v3 `2.sqm`). Same message read twice is recognised by its id and never counted twice, so "Import last 6 months" can be re-run safely and fills the bank name into spends saved before.
+- 98 core tests pass.
 
 ### 17 Dec 2026 (payment notifications)
 - Branch `feature/notifications`. `PaymentNotificationListener` (NotificationListenerService): reads only allowlisted payment apps (GPay, PhonePe, Paytm, BHIM, CRED, Swiggy, Zomato, Zepto, Blinkit, Amazon, Flipkart), package checked before any text is read; duplicates of re-posted notifications skipped; merged with bank SMS by the matcher.
