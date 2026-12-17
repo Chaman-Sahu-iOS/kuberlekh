@@ -3,6 +3,7 @@ package com.chamansahu.kuberlekh.core
 import com.chamansahu.kuberlekh.core.categorize.Categories
 import com.chamansahu.kuberlekh.core.categorize.MerchantNames
 import com.chamansahu.kuberlekh.core.model.TxnKind
+import com.chamansahu.kuberlekh.core.review.reviewReason
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -124,5 +125,42 @@ class ReviewWindowTest {
         assertEquals(2, e.olderToReview(now).size)
         assertEquals(2, e.acceptOlder(now))
         assertEquals(1, e.toReview().size)
+    }
+}
+
+class ReviewDetailsTest {
+    @Test fun institutionIsKeptAndCombinedWithApp() {
+        val e = ExpenseEngine()
+        val t = (e.ingest(TestData.sms("VM-HDFCBK", TestData.HDFC_CC)) as IngestResult.Created).transaction
+        assertEquals("HDFC Bank", t.institution)
+        val merged = (e.ingest(TestData.notif("in.swiggy.android", TestData.SWIGGY_NOTIF, TestData.T0 + 60_000)) as IngestResult.Merged).transaction
+        assertEquals("HDFC Bank · Swiggy", merged.institution)
+    }
+
+    @Test fun sameMessageReadTwiceIsNotCountedTwice() {
+        val e = ExpenseEngine()
+        val sms = TestData.sms("AD-SBIUPI", TestData.SBI_UPI)
+        e.ingest(sms)
+        assertTrue(e.ingest(sms) is IngestResult.Merged)
+        assertEquals(1, e.transactions().size)
+    }
+
+    @Test fun reasonsAreSpecific() {
+        val e = ExpenseEngine()
+        val noPayee = (e.ingest(TestData.sms("AX-CENTBK", "A/c 3XXXXX1111 debited by Rs. 603 Total Bal: Rs.  4,233.97 CR Clr Bal: Rs. 4,233.97 CR. -CBoI")) as IngestResult.Created).transaction
+        assertEquals(com.chamansahu.kuberlekh.core.review.ReviewReason.NO_PAYEE, noPayee.reviewReason())
+        val newPayee = (e.ingest(TestData.sms("AD-SBIUPI", TestData.SBI_UPI.replace("UDUPI CAFE", "SAGAR STORES"), TestData.T0 + 3_600_000)) as IngestResult.Created).transaction
+        assertEquals(com.chamansahu.kuberlekh.core.review.ReviewReason.NEW_PAYEE, newPayee.reviewReason())
+    }
+
+    @Test fun latestFirst() {
+        val e = ExpenseEngine()
+        fun sbi(n: Int, at: Long) = TestData.sms("AD-SBIUPI",
+            "Dear UPI user A/C X1234 debited by 5$n.0 on date 21Nov26 trf to SHOP $n Refno 6321000000$n If not u? call 1800000000. -SBI", at)
+        e.ingest(sbi(1, TestData.T0 + 3_600_000))
+        e.ingest(sbi(2, TestData.T0 + 7_200_000))
+        e.ingest(sbi(3, TestData.T0))
+        val r = e.recentToReview(TestData.T0 + 10_000_000)
+        assertEquals(r.sortedByDescending { it.occurredAtMillis }, r)
     }
 }

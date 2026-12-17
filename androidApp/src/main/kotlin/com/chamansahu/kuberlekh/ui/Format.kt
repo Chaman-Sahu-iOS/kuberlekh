@@ -24,6 +24,12 @@ fun prettyMerchant(raw: String?): String {
     }
 }
 
+/** "HDFC Bank · Card ··7123", "SBI · UPI · A/c ··3346", "Added by you · Cash". */
+fun sourceLine(t: Transaction): String {
+    val via = t.institution ?: if (com.chamansahu.kuberlekh.core.model.SourceType.MANUAL in t.sourceTypes) "Added by you" else null
+    return listOfNotNull(via, paidWith(t)).joinToString(" · ")
+}
+
 /** Transfers between your own accounts are labelled so they don't read as spending. */
 fun paidWith(t: Transaction): String = when {
     t.kind == TxnKind.TRANSFER && t.categoryId == com.chamansahu.kuberlekh.core.categorize.Categories.INVESTMENTS -> "Investment · ${modeLabel(t)}"

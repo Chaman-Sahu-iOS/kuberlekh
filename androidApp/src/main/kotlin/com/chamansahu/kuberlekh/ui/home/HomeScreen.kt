@@ -34,7 +34,7 @@ import com.chamansahu.kuberlekh.ui.AppState
 import com.chamansahu.kuberlekh.ui.Dot
 import com.chamansahu.kuberlekh.ui.SectionCard
 import com.chamansahu.kuberlekh.ui.TransactionRow
-import com.chamansahu.kuberlekh.ui.paidWith
+import com.chamansahu.kuberlekh.ui.sourceLine
 import com.chamansahu.kuberlekh.ui.theme.AppColors
 import com.chamansahu.kuberlekh.ui.timeOf
 
@@ -87,7 +87,7 @@ fun HomeScreen(
         if (s.recent.isNotEmpty()) item {
             SectionCard {
                 Text("Recent", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                s.recent.forEach { t -> TransactionRow(t, "${paidWith(t)} · ${timeOf(t.occurredAtMillis)}") }
+                s.recent.forEach { t -> TransactionRow(t, "${sourceLine(t)} · ${timeOf(t.occurredAtMillis)}") }
             }
         }
     }

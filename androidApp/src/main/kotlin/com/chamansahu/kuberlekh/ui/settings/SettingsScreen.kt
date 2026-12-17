@@ -160,7 +160,7 @@ fun SettingsScreen(state: AppState, contentPadding: PaddingValues, onBack: () ->
                         Text("Import last ${SmsCapture.IMPORT_DAYS / 30} months")
                     }
                     Text(
-                        "Already imported messages are skipped. To turn this off, remove the SMS permission in the app's settings.",
+                        "Safe to run again: messages already saved are not counted twice. To turn SMS off, remove the permission in the app's settings.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

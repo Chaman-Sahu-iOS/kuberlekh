@@ -47,6 +47,8 @@ object AppColors {
         "personal" -> Color(0xFFD8578A)
         "gifts" -> Color(0xFFB8860B)
         "money" -> Color(0xFF4A6FA5)
+        "education" -> Color(0xFF6B8E23)
+        "travel" -> Color(0xFF1E88A8)
         else -> Color(0xFF8891A5)
     }
 }
