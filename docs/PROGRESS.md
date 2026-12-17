@@ -60,6 +60,10 @@ Working rules: security at every step (`docs/SECURITY.md`); no permission before
 
 ## Log (newest first)
 
+### 17 Dec 2026 (app lock)
+- Branch `feature/app-lock`. `androidx.biometric` 1.1.0. Settings → App lock switch (must unlock once to turn it on or off). When on: lock screen at start and after 30 s in the background; fingerprint/face or the phone's PIN/pattern (`BIOMETRIC_WEAK | DEVICE_CREDENTIAL`, works on Android 8+). While locked nothing from the app is composed. SMS capture keeps working in the background. `MainActivity` is now a `FragmentActivity` (needed by the prompt).
+- Category chips now say "Groceries · daily needs" / "Groceries · Zepto, Blinkit…" etc. (`CategoryInfo.short`); new categories: Shopping in store, Rent, Insurance, Education, Travel & stays.
+
 ### 17 Dec 2026 (brands + learning categories)
 - Branch `feature/learn-categories`. `MerchantNames`: bank/gateway names → brands people know ("SWIGGY INST" → Swiggy Instamart, "ETERNAL LIM" → Zomato, "PYU*FLIPKART" → Flipkart, "DREAMPLUG" → CRED...), with category. Not-spending payees fixed: investments (Groww, PhonePe Share.Market, BSE/ICCL, MobiKwik Xtra, Zerodha...) → TRANSFER "Investment"; CRED / MobiKwik card bills → CARD_BILL_PAYMENT. Shop-type words ("MEDICAL", "BAKE", "SUPERMARKET") pick a category.
 - Learning: picking a category in To review remembers it for that merchant (`category_rule` table, encrypted; DB schema v1 → v2 migration `1.sqm`). Other unconfirmed spends at the same merchant update at once; future ones arrive categorised. Activity shows "Saved. 4 more … spends set to …". Low-confidence items get a "Change" button.

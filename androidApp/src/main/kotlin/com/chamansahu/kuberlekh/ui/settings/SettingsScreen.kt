@@ -13,6 +13,8 @@ import androidx.compose.material3.Switch
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.chamansahu.kuberlekh.capture.SmsCapture
+import com.chamansahu.kuberlekh.security.AppLock
+import androidx.fragment.app.FragmentActivity
 import com.chamansahu.kuberlekh.core.mode.CaptureMode
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -51,6 +53,8 @@ fun SettingsScreen(state: AppState, contentPadding: PaddingValues, onBack: () ->
     var input by remember { mutableStateOf("") }
     var message by remember { mutableStateOf<String?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var lockOn by remember { mutableStateOf(AppLock.isOn(state.appContext)) }
+    var lockMessage by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     var smsAllowed by remember { mutableStateOf(state.smsAllowed()) }
     var smsDenied by remember { mutableStateOf(false) }
@@ -123,6 +127,31 @@ fun SettingsScreen(state: AppState, contentPadding: PaddingValues, onBack: () ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = onBack) { Text("← Back") }
                 Text("Settings", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            }
+        }
+        item {
+            SectionCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("App lock", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Text(
+                            "Ask for fingerprint, face or your phone's PIN when KuberLekh opens, and after 30 seconds away.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(checked = lockOn, onCheckedChange = { want ->
+                        val activity = context as? FragmentActivity ?: return@Switch
+                        val reason = AppLock.unavailableReason(context)
+                        if (want && reason != null) { lockMessage = reason; return@Switch }
+                        // Prove it's you before turning the lock on or off.
+                        AppLock.prompt(activity, if (want) "Turn on app lock" else "Turn off app lock",
+                            onSuccess = { AppLock.setOn(context, want); AppLock.unlocked(); lockOn = want; lockMessage = null },
+                            onFail = { lockMessage = it },
+                        )
+                    })
+                }
+                lockMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
             }
         }
         item {

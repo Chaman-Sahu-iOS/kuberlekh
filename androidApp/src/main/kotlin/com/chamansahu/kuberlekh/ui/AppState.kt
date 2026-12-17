@@ -50,6 +50,8 @@ class AppState(
 
     fun dispose() = host.removeListener(onEngineChanged)
 
+    val appContext: Context get() = context
+
     fun now(): Long = System.currentTimeMillis()
 
     fun home(): HomeSummary = host.read { Insights.home(it.transactions(), now(), offsetMinutes) }

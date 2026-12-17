@@ -25,7 +25,7 @@ and every phase ends with a security gate. If a change can't meet a rule here, s
 | Parsing / LLM | Data leak, prompt injection via crafted SMS | Templates first; LLM only for unmatched, masked, opt-in; strict JSON schema | `Masker.kt`, Phase 1 proxy |
 | Templates | Malicious remote template update | Loader validates shape; remote updates must be signature-checked before `TemplateLoader.parse` | `ParserTemplate.kt`, Phase 1 |
 | Settings (your names) | Names reveal identity if the phone is read | AES-256-GCM with a non-exportable Android Keystore key; app-private prefs; backups off; never logged or uploaded | `androidApp/.../data/SecureSettings.kt` |
-| App screens | Shoulder surfing, screenshots | Biometric lock (Phase 1); `FLAG_SECURE` on Android; blur in iOS app switcher | `MainActivity.kt`, `ContentView.swift` |
+| App screens | Shoulder surfing, screenshots, someone else picking up the phone | App lock (Settings, off by default): fingerprint/face or phone PIN via Android's BiometricPrompt, asked at start and after 30 s in background; nothing is drawn while locked; the app never sees the biometric or PIN. `FLAG_SECURE` on Android; blur in iOS app switcher | `security/AppLock.kt`, `MainActivity.kt`, `ContentView.swift` |
 | Email | Over-broad Gmail access | Read-only scope, sender-filtered queries, tokens in Keystore/Keychain, disconnect revokes | Phase 1 |
 | Sync / backend | Server breach, cross-user reads | Client-side encryption, ciphertext-only server, Supabase row-level security | Phase 2 |
 | Family / split | Over-sharing with friends | Separate keys per household and group; groups see only split items; signed, expiring invites | Phase 2 |

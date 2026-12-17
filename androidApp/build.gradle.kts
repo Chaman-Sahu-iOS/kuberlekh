@@ -48,5 +48,7 @@ dependencies {
     // Encrypted on-device database: SQLDelight's Android driver on top of SQLCipher.
     implementation(libs.sqldelight.android.driver)
     implementation(libs.sqlcipher.android)
+    // App lock: fingerprint / face, or the phone's PIN / pattern.
+    implementation(libs.androidx.biometric)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }
