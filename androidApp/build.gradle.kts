@@ -50,5 +50,6 @@ dependencies {
     implementation(libs.sqlcipher.android)
     // App lock: fingerprint / face, or the phone's PIN / pattern.
     implementation(libs.androidx.biometric)
+    implementation(libs.androidx.fragment) // newer FragmentActivity; see libs.versions.toml
     debugImplementation(libs.androidx.compose.ui.tooling)
 }
