@@ -7,9 +7,15 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.material3.Switch
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.chamansahu.kuberlekh.capture.SmsCapture
 import com.chamansahu.kuberlekh.core.mode.CaptureMode
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -48,6 +54,23 @@ fun SettingsScreen(state: AppState, contentPadding: PaddingValues, onBack: () ->
     val context = LocalContext.current
     var smsAllowed by remember { mutableStateOf(state.smsAllowed()) }
     var smsDenied by remember { mutableStateOf(false) }
+    var notifAllowed by remember { mutableStateOf(state.notificationsAllowed()) }
+    var samplesOn by remember { mutableStateOf(state.samplesOn()) }
+    var sampleCount by remember { mutableStateOf(state.sampleCount()) }
+
+    // Access is granted in Android's own screens: re-check whenever the user comes back.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                smsAllowed = state.smsAllowed()
+                notifAllowed = state.notificationsAllowed()
+                sampleCount = state.sampleCount()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     val smsPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         smsAllowed = state.smsAllowed()
         smsDenied = !smsAllowed
@@ -129,8 +152,7 @@ fun SettingsScreen(state: AppState, contentPadding: PaddingValues, onBack: () ->
                     }
                 } else {
                     Text(
-                        "On · new bank alerts are logged as they arrive" +
-                            if (state.captureMode() == CaptureMode.SMS_ONLY) " (SMS only mode)" else "",
+                        "On · new bank alerts are logged as they arrive",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.primary,
                     )
@@ -144,6 +166,66 @@ fun SettingsScreen(state: AppState, contentPadding: PaddingValues, onBack: () ->
                     )
                 }
                 state.smsStatus?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary) }
+            }
+        }
+        item {
+            SectionCard {
+                Text("Payment app notifications", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                if (!notifAllowed) {
+                    Text(
+                        "Adds the person or restaurant name from Google Pay, PhonePe, Paytm, Swiggy, Zepto and similar " +
+                            "apps, and logs spends when SMS access is off. Only these payment apps are read; chats and " +
+                            "other apps are ignored. Nothing leaves the phone.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Button(onClick = {
+                        context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }) { Text("Allow notification access") }
+                    Text(
+                        "In the list, turn on KuberLekh. If Android says \"Restricted setting\", open the app's settings " +
+                            "(button below) → ⋮ menu → Allow restricted settings, then try again.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    TextButton(onClick = {
+                        context.startActivity(
+                            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                        )
+                    }) { Text("Open app settings") }
+                } else {
+                    Text(
+                        "On · payment notifications are matched with your bank alerts",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                Text(
+                    "Mode: " + when (state.captureMode()) {
+                        CaptureMode.FULL_AUTO -> "Full auto (SMS + notifications)"
+                        CaptureMode.SMS_ONLY -> "SMS only"
+                        CaptureMode.NOTIFICATIONS_ONLY -> "Notifications only"
+                        CaptureMode.NOTIFICATIONS_AND_EMAIL -> "Notifications + email"
+                        CaptureMode.EMAIL_ONLY -> "Email only"
+                        CaptureMode.MANUAL -> "Manual (add spends with +)"
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (state.canCollectSamples && notifAllowed) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Collect masked samples (testing)", style = MaterialTheme.typography.bodyMedium)
+                            Text("$sampleCount saved on this phone · debug builds only", style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(checked = samplesOn, onCheckedChange = { samplesOn = it; state.setSamplesOn(it) })
+                    }
+                    if (sampleCount > 0) {
+                        TextButton(onClick = { state.clearSamples(); sampleCount = 0 }) { Text("Delete samples") }
+                    }
+                }
             }
         }
         item {
