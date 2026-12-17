@@ -54,9 +54,36 @@ class AppState(
 
     fun home(): HomeSummary = host.read { Insights.home(it.transactions(), now(), offsetMinutes) }
     fun transactions(): List<Transaction> = host.read { it.transactions() }
-    fun toReview(): List<Transaction> = host.read { it.toReview() }
+    /** To review = last 30 days only; older unreviewed ones are summarised separately. */
+    fun toReview(): List<Transaction> = host.read { it.recentToReview(now()) }
+    fun olderToReviewCount(): Int = host.read { it.olderToReview(now()).size }
 
-    fun confirm(id: String, categoryId: String? = null) { host.write { it.confirm(id, categoryId) } }
+    /** Marks older unreviewed spends as reviewed (they keep their category, or stay Uncategorised). */
+    fun acceptOlder() {
+        val n = host.write { it.acceptOlder(now()) }
+        notice = "Marked $n older spends as reviewed. You can still change any of them from Activity."
+    }
+
+    /** Shown at the top of Activity after the user teaches a category. */
+    var notice by mutableStateOf<String?>(null)
+        private set
+
+    fun clearNotice() { notice = null }
+
+    fun confirm(id: String) { host.write { it.confirm(id) } }
+
+    /** Confirms with the chosen category and remembers it for this merchant. */
+    fun confirmWithCategory(id: String, categoryId: String) {
+        val merchant = host.read { e -> e.transactions().firstOrNull { it.id == id }?.merchant }
+        val others = host.write { it.confirmAndLearn(id, categoryId) }
+        val name = com.chamansahu.kuberlekh.ui.prettyMerchant(merchant)
+        val cat = com.chamansahu.kuberlekh.core.categorize.CategoryCatalog.info(categoryId).name.substringAfter("› ")
+        notice = when (others) {
+            0 -> "Saved. Future $name spends will go to $cat automatically."
+            1 -> "Saved. 1 more $name spend set to $cat, and future ones will be too."
+            else -> "Saved. $others more $name spends set to $cat, and future ones will be too."
+        }
+    }
     fun ignore(id: String) { host.write { it.ignore(id) } }
     fun mergeDuplicate(id: String) { host.write { it.mergeDuplicate(id) } }
 

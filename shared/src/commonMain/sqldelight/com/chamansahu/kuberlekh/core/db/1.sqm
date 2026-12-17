@@ -1,0 +1,6 @@
+-- Version 1 → 2: learned category rules.
+CREATE TABLE category_rule (
+    merchant_key TEXT NOT NULL PRIMARY KEY,
+    category_id TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+);

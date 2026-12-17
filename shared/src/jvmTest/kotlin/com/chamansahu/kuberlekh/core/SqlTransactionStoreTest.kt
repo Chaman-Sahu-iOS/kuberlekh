@@ -5,6 +5,7 @@ import com.chamansahu.kuberlekh.core.model.Money
 import com.chamansahu.kuberlekh.core.model.PaymentMode
 import com.chamansahu.kuberlekh.core.model.SourceType
 import com.chamansahu.kuberlekh.core.model.TxnKind
+import com.chamansahu.kuberlekh.core.storage.SqlCategoryRuleStore
 import com.chamansahu.kuberlekh.core.storage.SqlTransactionStore
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -41,5 +42,17 @@ class SqlTransactionStoreTest {
 
         engine.deleteAllData()
         assertTrue(ExpenseEngine(store = SqlTransactionStore(driver)).transactions().isEmpty())
+    }
+
+    @Test fun learnedRulesSurviveAReload() {
+        val driver = newDriver()
+        val engine = ExpenseEngine(store = SqlTransactionStore(driver), rules = SqlCategoryRuleStore(driver) { 0L })
+        val t = (engine.ingest(TestData.sms("AD-SBIUPI", TestData.SBI_UPI)) as IngestResult.Created).transaction
+        engine.confirmAndLearn(t.id, "food.eating_out")
+
+        val reopened = ExpenseEngine(store = SqlTransactionStore(driver), rules = SqlCategoryRuleStore(driver) { 0L })
+        val next = (reopened.ingest(TestData.sms("AD-SBIUPI", TestData.SBI_UPI.replace("240.0", "99.0").replace("432112345678", "432112345679"),
+            TestData.T0 + 7_200_000)) as IngestResult.Created).transaction
+        assertEquals("food.eating_out", next.categoryId)
     }
 }

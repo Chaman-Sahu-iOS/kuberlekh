@@ -15,8 +15,12 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -35,6 +39,7 @@ import com.chamansahu.kuberlekh.ui.timeOf
 fun ActivityScreen(state: AppState, contentPadding: PaddingValues) {
     val version = state.version
     val review = remember(version) { state.toReview() }
+    val olderCount = remember(version) { state.olderToReviewCount() }
     val all = remember(version) { state.transactions().filter { it.status != TxnStatus.IGNORED } }
     val byDay = remember(all) { all.groupBy { dayOf(it.occurredAtMillis) } }
 
@@ -48,17 +53,44 @@ fun ActivityScreen(state: AppState, contentPadding: PaddingValues) {
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item { Text("Activity", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold) }
+        state.notice?.let { msg ->
+            item(key = "notice") {
+                SectionCard(container = MaterialTheme.colorScheme.primaryContainer) {
+                    Text(msg, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    TextButton(onClick = { state.clearNotice() }) { Text("OK") }
+                }
+            }
+        }
 
         if (review.isNotEmpty()) {
             item {
                 Text(
-                    "To review · ${review.size}",
+                    "To review · ${review.size} (last 30 days)",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.secondary,
                 )
             }
             items(review, key = { "r-" + it.id }) { t -> ReviewCard(t, state) }
+        }
+
+        if (olderCount > 0) {
+            item(key = "older") {
+                SectionCard(container = MaterialTheme.colorScheme.surfaceVariant) {
+                    Text(
+                        "$olderCount older spends (before the last 30 days) were never reviewed",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        "Mostly from the first SMS import. They are already counted in your totals; ones without a " +
+                            "category show as Uncategorised. New spends at the same shops will be asked about as they happen.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedButton(onClick = { state.acceptOlder() }) { Text("Mark older ones as reviewed") }
+                }
+            }
         }
 
         byDay.forEach { (day, list) ->
@@ -91,18 +123,24 @@ private fun ReviewCard(t: Transaction, state: AppState) {
             }
             t.categoryId == null -> {
                 Text("Who is this? Pick a category", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
-                CategoryPicker { categoryId -> state.confirm(t.id, categoryId) }
+                CategoryPicker { categoryId -> state.confirmWithCategory(t.id, categoryId) }
                 OutlinedButton(onClick = { state.ignore(t.id) }) { Text("Not a spend") }
             }
             else -> {
+                var changing by remember(t.id) { mutableStateOf(false) }
                 Text(
                     "${CategoryCatalog.info(t.categoryId).name} · ${(t.confidence * 100).toInt()}% sure",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { state.ignore(t.id) }, modifier = Modifier.weight(1f)) { Text("Ignore") }
-                    Button(onClick = { state.confirm(t.id) }, modifier = Modifier.weight(1f)) { Text("Confirm") }
+                if (changing) {
+                    CategoryPicker { categoryId -> state.confirmWithCategory(t.id, categoryId) }
+                } else {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { state.ignore(t.id) }, modifier = Modifier.weight(1f)) { Text("Ignore") }
+                        OutlinedButton(onClick = { changing = true }, modifier = Modifier.weight(1f)) { Text("Change") }
+                        Button(onClick = { state.confirm(t.id) }, modifier = Modifier.weight(1f)) { Text("Confirm") }
+                    }
                 }
             }
         }

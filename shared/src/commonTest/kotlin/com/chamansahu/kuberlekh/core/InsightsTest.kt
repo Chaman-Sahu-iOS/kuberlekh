@@ -67,7 +67,7 @@ class InsightsTest {
         assertTrue(s.total.paise > 0)
         assertTrue(s.previousMonthToDate.paise > 0)
         assertTrue(s.toReviewCount >= 2, "review count ${s.toReviewCount}")
-        val swiggy = assertNotNull(e.transactions().firstOrNull { it.merchant == "SWIGGY · Meghana Foods" })
+        val swiggy = assertNotNull(e.transactions().firstOrNull { it.merchant == "Swiggy · Meghana Foods" })
         assertEquals(2, swiggy.sourceEventIds.size)
     }
 
