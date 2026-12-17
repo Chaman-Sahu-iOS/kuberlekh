@@ -60,6 +60,9 @@ class AppState(
         return d.year to d.month
     }
 
+    fun search(f: com.chamansahu.kuberlekh.core.insights.TransactionFilter): com.chamansahu.kuberlekh.core.insights.SearchResult =
+        host.read { com.chamansahu.kuberlekh.core.insights.Search.run(it.transactions(), f, offsetMinutes) }
+
     fun monthReport(year: Int, month: Int): com.chamansahu.kuberlekh.core.insights.MonthReport =
         host.read { com.chamansahu.kuberlekh.core.insights.MonthInsights.report(it.transactions(), year, month, now(), offsetMinutes) }
 
