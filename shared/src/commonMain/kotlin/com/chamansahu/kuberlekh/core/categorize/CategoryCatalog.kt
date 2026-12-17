@@ -22,13 +22,14 @@ object CategoryCatalog {
         CategoryInfo(Categories.HOME_SERVICES, "Home › Help and repairs", "home"),
         CategoryInfo(Categories.PERSONAL_CARE, "Personal › Salon and care", "personal"),
         CategoryInfo(Categories.GIFTS_DONATIONS, "Gifts and donations", "gifts"),
+        CategoryInfo(Categories.INVESTMENTS, "Money › Investments", "money"),
         CategoryInfo(UNCATEGORISED, "Uncategorised", "other"),
     )
 
     val groupNames = mapOf(
         "food" to "Food", "groceries" to "Groceries", "shopping" to "Shopping", "transport" to "Transport",
         "entertainment" to "Entertainment", "bills" to "Bills", "health" to "Health", "home" to "Home",
-        "personal" to "Personal", "gifts" to "Gifts", "other" to "Other",
+        "personal" to "Personal", "gifts" to "Gifts", "money" to "Money", "other" to "Other",
     )
 
     private val byId = all.associateBy { it.id }

@@ -1,5 +1,7 @@
 package com.chamansahu.kuberlekh.core.insights
 
+import com.chamansahu.kuberlekh.core.REVIEW_WINDOW_DAYS
+
 import com.chamansahu.kuberlekh.core.categorize.CategoryCatalog
 import com.chamansahu.kuberlekh.core.model.Money
 import com.chamansahu.kuberlekh.core.model.Transaction
@@ -67,7 +69,7 @@ object Insights {
             previousMonthToDate = total(txns, prevStart, prevSameDayEnd),
             dailyTotals = daily,
             topGroups = groups,
-            toReviewCount = txns.count { it.needsReview },
+            toReviewCount = txns.count { it.needsReview && it.occurredAtMillis >= nowMillis - REVIEW_WINDOW_DAYS * 86_400_000L },
             recent = txns.filter { it.status != TxnStatus.IGNORED }.sortedByDescending { it.occurredAtMillis }.take(recentCount),
             daysElapsed = today.day,
         )

@@ -20,7 +20,7 @@ class MatcherAndEngineTest {
         assertIs<IngestResult.Created>(e.ingest(TestData.sms("VM-HDFCBK", TestData.HDFC_CC)))
         val merged = assertIs<IngestResult.Merged>(e.ingest(TestData.notif("in.swiggy.android", TestData.SWIGGY_NOTIF, TestData.T0 + 2_000)))
         assertEquals(1, e.transactions().size)
-        assertEquals("SWIGGY · Meghana Foods", merged.transaction.merchant)
+        assertEquals("Swiggy · Meghana Foods", merged.transaction.merchant)
         assertEquals("4521", merged.transaction.accountLast4)
         assertEquals(Categories.FOOD_DELIVERY, merged.transaction.categoryId)
         assertEquals(2, merged.transaction.sourceEventIds.size)

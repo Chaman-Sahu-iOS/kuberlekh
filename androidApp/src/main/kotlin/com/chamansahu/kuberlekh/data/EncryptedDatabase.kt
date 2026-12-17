@@ -3,6 +3,7 @@ package com.chamansahu.kuberlekh.data
 import android.content.Context
 import app.cash.sqldelight.driver.android.AndroidSqliteDriver
 import com.chamansahu.kuberlekh.core.db.KuberLekhDb
+import com.chamansahu.kuberlekh.core.storage.SqlCategoryRuleStore
 import com.chamansahu.kuberlekh.core.storage.SqlTransactionStore
 import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 
@@ -14,7 +15,10 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 object EncryptedDatabase {
     private const val NAME = "kuberlekh.db"
 
-    fun openStore(context: Context, settings: SecureSettings): SqlTransactionStore {
+    /** Everything the engine keeps in the database. */
+    class Stores(val transactions: SqlTransactionStore, val rules: SqlCategoryRuleStore)
+
+    fun openStore(context: Context, settings: SecureSettings): Stores {
         System.loadLibrary("sqlcipher")
         return runCatching { open(context, settings) }.getOrElse {
             // The key can't open this file (e.g. the Keystore was reset). The data is unrecoverable
@@ -25,7 +29,7 @@ object EncryptedDatabase {
         }
     }
 
-    private fun open(context: Context, settings: SecureSettings): SqlTransactionStore {
+    private fun open(context: Context, settings: SecureSettings): Stores {
         val key = settings.databaseKey() ?: error("database key unavailable")
         val driver = AndroidSqliteDriver(
             schema = KuberLekhDb.Schema,
@@ -33,6 +37,8 @@ object EncryptedDatabase {
             name = NAME,
             factory = SupportOpenHelperFactory(key),
         )
-        return SqlTransactionStore(driver) // reads all rows now, so a wrong key fails here
+        // Schema upgrades (e.g. version 1 → 2 adds learned category rules) run here automatically.
+        val transactions = SqlTransactionStore(driver) // reads all rows now, so a wrong key fails here
+        return Stores(transactions, SqlCategoryRuleStore(driver) { System.currentTimeMillis() })
     }
 }

@@ -1,0 +1,16 @@
+-- Categories the user taught: merchant key (see MerchantNames.key) → category id. Encrypted with the rest.
+CREATE TABLE category_rule (
+    merchant_key TEXT NOT NULL PRIMARY KEY,
+    category_id TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+
+selectAllRules:
+SELECT merchant_key, category_id FROM category_rule;
+
+upsertRule:
+INSERT OR REPLACE INTO category_rule(merchant_key, category_id, updated_at)
+VALUES (?, ?, ?);
+
+deleteAllRules:
+DELETE FROM category_rule;

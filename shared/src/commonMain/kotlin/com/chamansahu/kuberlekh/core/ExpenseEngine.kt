@@ -1,5 +1,8 @@
 package com.chamansahu.kuberlekh.core
 
+import com.chamansahu.kuberlekh.core.categorize.CategoryRuleStore
+import com.chamansahu.kuberlekh.core.categorize.InMemoryCategoryRuleStore
+import com.chamansahu.kuberlekh.core.categorize.MerchantNames
 import com.chamansahu.kuberlekh.core.match.Enricher
 import com.chamansahu.kuberlekh.core.classify.SelfTransferDetector
 import com.chamansahu.kuberlekh.core.categorize.Categorizer
@@ -68,6 +71,7 @@ class ExpenseEngine(
     private val enricher: Enricher = Enricher(),
     private val store: TransactionStore = InMemoryTransactionStore(),
     private val ids: IdGenerator = IdGenerator { Uuid.random().toString() },
+    private val rules: CategoryRuleStore = InMemoryCategoryRuleStore(),
 ) {
     private val parser = AlertParser(templates)
 
@@ -112,7 +116,7 @@ class ExpenseEngine(
             enricher.hold(a)
             return IngestResult.Held(a.eventId)
         }
-        val enriched = enricher.apply(target, a, categorizer::categorize)
+        val enriched = enricher.apply(target, a, ::categoryFor)
         store.upsert(enriched)
         return IngestResult.Enriched(enriched)
     }
@@ -132,7 +136,7 @@ class ExpenseEngine(
     private fun withPendingDetail(t: Transaction): Transaction {
         if (t.enriched) return t
         val waiting = enricher.takePendingFor(t) ?: return t
-        return enricher.apply(t, waiting, categorizer::categorize)
+        return enricher.apply(t, waiting, ::categoryFor)
     }
 
     private fun ownAccounts(): Set<String> = store.all().mapNotNullTo(mutableSetOf()) { it.accountLast4 }
@@ -162,7 +166,7 @@ class ExpenseEngine(
         val txn = Transaction(
             id = ids.next(), amount = amount, myShare = amount, direction = Direction.DEBIT,
             kind = TxnKind.SPEND, mode = mode, accountLast4 = null, merchant = merchant.trim(),
-            categoryId = categoryId ?: categorizer.categorize(merchant), occurredAtMillis = occurredAtMillis,
+            categoryId = categoryId ?: categoryFor(merchant), occurredAtMillis = occurredAtMillis,
             status = TxnStatus.CONFIRMED, sourceEventIds = emptyList(), sourceTypes = setOf(SourceType.MANUAL),
             reference = null, confidence = 1.0,
         )
@@ -170,9 +174,68 @@ class ExpenseEngine(
         return txn
     }
 
-    /** Review actions. A confirmed category also feeds the categorizer's rules (Phase 1). */
-    fun confirm(id: String, categoryId: String? = null): Transaction? = update(id) {
-        it.copy(status = TxnStatus.CONFIRMED, categoryId = categoryId ?: it.categoryId, possibleDuplicateOf = null)
+    /**
+     * Review action. When the user picks a category it is remembered for this merchant: future spends
+     * get it automatically, and other unconfirmed spends at the same merchant are updated now.
+     */
+    fun confirm(id: String, categoryId: String? = null): Transaction? {
+        val t = update(id) { it.copy(status = TxnStatus.CONFIRMED, categoryId = categoryId ?: it.categoryId, possibleDuplicateOf = null) }
+        if (t != null && categoryId != null) teach(t.merchant, categoryId)
+        return t
+    }
+
+    /** Like [confirm] with a category; returns how many other spends at this merchant were updated too. */
+    fun confirmAndLearn(id: String, categoryId: String): Int {
+        val t = update(id) { it.copy(status = TxnStatus.CONFIRMED, categoryId = categoryId, possibleDuplicateOf = null) } ?: return 0
+        return teach(t.merchant, categoryId)
+    }
+
+    /** Remembers merchant → category and applies it to unconfirmed spends at that merchant. */
+    private fun teach(merchant: String?, categoryId: String): Int {
+        val key = MerchantNames.key(merchant) ?: return 0
+        rules.put(key, categoryId)
+        var changed = 0
+        for (t in store.all()) {
+            if (t.status != TxnStatus.DRAFT || t.categoryId == categoryId) continue
+            if (t.kind != TxnKind.SPEND && t.kind != TxnKind.REFUND) continue
+            if (MerchantNames.key(t.merchant) != key) continue
+            store.upsert(t.copy(categoryId = categoryId))
+            changed++
+        }
+        return changed
+    }
+
+    /**
+     * Re-applies brand names, not-spending kinds (investments, card bills) and categories to
+     * unconfirmed transactions saved by an older version. Cheap; the app runs it at start.
+     */
+    fun refreshDrafts(): Int {
+        var changed = 0
+        for (t in store.all()) {
+            if (t.status != TxnStatus.DRAFT) continue
+            var u = t
+            val brand = MerchantNames.brand(t.merchant)
+            if (brand != null) {
+                if (brand.kind != null && t.direction == Direction.DEBIT && t.kind == TxnKind.SPEND) u = u.copy(kind = brand.kind)
+                val head = t.merchant!!.substringBefore(" · ")
+                if (head != brand.name) u = u.copy(merchant = brand.name + t.merchant.removePrefix(head))
+            }
+            if (u.categoryId == null) u = u.copy(categoryId = categoryFor(u.merchant))
+            if (u != t) {
+                store.upsert(u)
+                changed++
+            }
+        }
+        return changed
+    }
+
+    /** Your rules first, then known brands, then shop-type words, then the built-in dictionary. */
+    private fun categoryFor(merchant: String?): String? {
+        if (merchant.isNullOrBlank()) return null
+        MerchantNames.key(merchant)?.let { k -> rules.all()[k]?.let { return it } }
+        return MerchantNames.brand(merchant)?.categoryId
+            ?: MerchantNames.keywordCategory(merchant)
+            ?: categorizer.categorize(merchant)
     }
 
     fun ignore(id: String): Transaction? = update(id) { it.copy(status = TxnStatus.IGNORED) }
@@ -196,12 +259,34 @@ class ExpenseEngine(
     /** Wipes every transaction on this device. Settings asks the user to confirm first. */
     fun deleteAllData() {
         store.clear()
+        rules.clear()
         enricher.clear()
     }
 
     fun transactions(): List<Transaction> = store.all().sortedByDescending { it.occurredAtMillis }
 
     fun toReview(): List<Transaction> = transactions().filter { it.needsReview }
+
+    /**
+     * What the To review list shows: only the last [windowDays] days. A first import brings months of
+     * history; asking about hundreds of old payments helps no one. Older ones are counted separately.
+     */
+    fun recentToReview(nowMillis: Long, windowDays: Int = REVIEW_WINDOW_DAYS): List<Transaction> {
+        val from = nowMillis - windowDays * DAY_MILLIS
+        return toReview().filter { it.occurredAtMillis >= from }
+    }
+
+    fun olderToReview(nowMillis: Long, windowDays: Int = REVIEW_WINDOW_DAYS): List<Transaction> {
+        val from = nowMillis - windowDays * DAY_MILLIS
+        return toReview().filter { it.occurredAtMillis < from }
+    }
+
+    /** "Leave older ones as they are": marks them reviewed; ones without a category stay Uncategorised. */
+    fun acceptOlder(nowMillis: Long, windowDays: Int = REVIEW_WINDOW_DAYS): Int {
+        val older = olderToReview(nowMillis, windowDays)
+        older.forEach { store.upsert(it.copy(status = TxnStatus.CONFIRMED, possibleDuplicateOf = null)) }
+        return older.size
+    }
 
     /** Sum of your share of confirmed + draft spends in [fromMillis, toMillis). Refunds reduce it. */
     fun spendBetween(fromMillis: Long, toMillis: Long): Money =
@@ -216,11 +301,15 @@ class ExpenseEngine(
             }
 
     private fun newTransaction(a: ParsedAlert): Transaction {
-        val kind = if (a.kind == TxnKind.UNKNOWN && a.direction == Direction.DEBIT) TxnKind.SPEND else a.kind
+        val brand = MerchantNames.brand(a.counterparty)
+        val baseKind = if (a.kind == TxnKind.UNKNOWN && a.direction == Direction.DEBIT) TxnKind.SPEND else a.kind
+        // "DREAMPLUG TECHN" (CRED) is a card bill, "SHAREMARKET" an investment: not spending.
+        val kind = if (brand?.kind != null && a.direction == Direction.DEBIT && baseKind == TxnKind.SPEND) brand.kind else baseKind
+        val merchant = brand?.name ?: a.counterparty
         return Transaction(
             id = ids.next(), amount = a.amount, myShare = a.amount, direction = a.direction, kind = kind,
-            mode = a.mode, accountLast4 = a.accountLast4, merchant = a.counterparty,
-            categoryId = categorizer.categorize(a.counterparty), occurredAtMillis = a.occurredAtMillis,
+            mode = a.mode, accountLast4 = a.accountLast4, merchant = merchant,
+            categoryId = categoryFor(a.counterparty), occurredAtMillis = a.occurredAtMillis,
             status = TxnStatus.DRAFT, sourceEventIds = listOf(a.eventId), sourceTypes = setOf(a.source),
             reference = a.reference,
             confidence = if (a.kind == TxnKind.UNKNOWN) minOf(a.confidence, 0.6) else a.confidence,
@@ -242,13 +331,16 @@ class ExpenseEngine(
             reference = t.reference ?: a.reference,
             mode = if (t.mode == PaymentMode.UNKNOWN) a.mode else t.mode,
             merchant = merchant,
-            categoryId = t.categoryId ?: categorizer.categorize(a.counterparty),
+            categoryId = t.categoryId ?: categoryFor(a.counterparty),
             sourceEventIds = (t.sourceEventIds + a.eventId).distinct(),
             sourceTypes = t.sourceTypes + a.source,
             confidence = maxOf(t.confidence, a.confidence),
         )
     }
 }
+
+const val REVIEW_WINDOW_DAYS = 30
+private const val DAY_MILLIS = 86_400_000L
 
 /** A merchant said "paid" but no bank alert came: always ask the user. */
 private const val UNCONFIRMED_MERCHANT_PAYMENT = 0.6

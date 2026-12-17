@@ -28,8 +28,11 @@ class EngineHost(private val context: Context) {
     private val listeners = CopyOnWriteArraySet<() -> Unit>()
 
     private val engine: ExpenseEngine by lazy {
-        val store = EncryptedDatabase.openStore(context, settings)
-        ExpenseEngine(store = store).also { it.setOwnerNames(settings.ownerNames()) }
+        val db = EncryptedDatabase.openStore(context, settings)
+        ExpenseEngine(store = db.transactions, rules = db.rules).also {
+            it.setOwnerNames(settings.ownerNames())
+            it.refreshDrafts() // brand names / categories for spends saved by older versions
+        }
     }
 
     fun <T> read(block: (ExpenseEngine) -> T): T = synchronized(lock) { block(engine) }

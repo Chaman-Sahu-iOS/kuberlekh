@@ -25,8 +25,12 @@ fun prettyMerchant(raw: String?): String {
 }
 
 /** Transfers between your own accounts are labelled so they don't read as spending. */
-fun paidWith(t: Transaction): String =
-    if (t.kind == TxnKind.TRANSFER) "Own transfer · ${modeLabel(t)}" else modeLabel(t)
+fun paidWith(t: Transaction): String = when {
+    t.kind == TxnKind.TRANSFER && t.categoryId == com.chamansahu.kuberlekh.core.categorize.Categories.INVESTMENTS -> "Investment · ${modeLabel(t)}"
+    t.kind == TxnKind.TRANSFER -> "Own transfer · ${modeLabel(t)}"
+    t.kind == TxnKind.CARD_BILL_PAYMENT -> "Card bill payment · ${modeLabel(t)}"
+    else -> modeLabel(t)
+}
 
 private fun modeLabel(t: Transaction): String = when (t.mode) {
     PaymentMode.CREDIT_CARD -> "Card ··${t.accountLast4 ?: "—"}"

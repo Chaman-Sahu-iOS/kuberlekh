@@ -60,6 +60,14 @@ Working rules: security at every step (`docs/SECURITY.md`); no permission before
 
 ## Log (newest first)
 
+### 17 Dec 2026 (brands + learning categories)
+- Branch `feature/learn-categories`. `MerchantNames`: bank/gateway names → brands people know ("SWIGGY INST" → Swiggy Instamart, "ETERNAL LIM" → Zomato, "PYU*FLIPKART" → Flipkart, "DREAMPLUG" → CRED...), with category. Not-spending payees fixed: investments (Groww, PhonePe Share.Market, BSE/ICCL, MobiKwik Xtra, Zerodha...) → TRANSFER "Investment"; CRED / MobiKwik card bills → CARD_BILL_PAYMENT. Shop-type words ("MEDICAL", "BAKE", "SUPERMARKET") pick a category.
+- Learning: picking a category in To review remembers it for that merchant (`category_rule` table, encrypted; DB schema v1 → v2 migration `1.sqm`). Other unconfirmed spends at the same merchant update at once; future ones arrive categorised. Activity shows "Saved. 4 more … spends set to …". Low-confidence items get a "Change" button.
+- `refreshDrafts()` at app start re-applies brands/kinds/categories to spends saved by older versions. "Delete all data" also forgets learned rules.
+- 93 core tests pass (+ jvmTest for rule persistence, Mac only).
+- Follow-up after Chaman's phone showed 216 → 197 to review: ran the shared engine on the masked corpus on the Mac (simulator jar in git-ignored `build/claude-sim/`). Last 6 months: 194 to review, 188 of them "no category" (UPI to people/small shops, and ~100s of Central Bank plain "A/c debited" SMS with no payee at all). Changes: To review now shows the last 30 days only (≈25 on this data) with an "older spends" card and "Mark older ones as reviewed"; Home badge counts the same window. Verified wallet/credit templates raised to 0.9 confidence; Central Bank / SBI plain debits are SPEND (0.85). Payment-app notifications will name future Central Bank payments.
+- 94 core tests pass.
+
 ### 17 Dec 2026 (payment notifications)
 - Branch `feature/notifications`. `PaymentNotificationListener` (NotificationListenerService): reads only allowlisted payment apps (GPay, PhonePe, Paytm, BHIM, CRED, Swiggy, Zomato, Zepto, Blinkit, Amazon, Flipkart), package checked before any text is read; duplicates of re-posted notifications skipped; merged with bank SMS by the matcher.
 - Settings → Payment app notifications: opens Android's Notification access screen; explains "Allow restricted settings" for sideloaded apps (Android 13+); shows capture mode (Full auto / SMS only / ...). Status re-checked on resume.

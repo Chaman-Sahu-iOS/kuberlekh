@@ -220,14 +220,14 @@ internal const val BUNDLED_TEMPLATES_JSON: String = """{
       "sender": "^[A-Z]{2}-CENTBK",
       "pattern": "A/c\\s+[xX*\\d]*?(\\d{4})\\s+debited by\\s+(?:Rs\\.?|INR)\\s?([\\d,]+(?:\\.\\d{1,2})?)\\s+Total Bal:?\\s+Rs\\.?\\s*([\\d,]+(?:\\.\\d{1,2})?)",
       "direction": "DEBIT",
-      "kind": "UNKNOWN",
+      "kind": "SPEND",
       "mode": "UNKNOWN",
       "groups": {
         "account": 1,
         "amount": 2,
         "balance": 3
       },
-      "confidence": 0.8,
+      "confidence": 0.85,
       "verified": true
     },
     {
@@ -262,7 +262,7 @@ internal const val BUNDLED_TEMPLATES_JSON: String = """{
         "amount": 2,
         "balance": 3
       },
-      "confidence": 0.8,
+      "confidence": 0.9,
       "verified": true
     },
     {
@@ -515,7 +515,7 @@ internal const val BUNDLED_TEMPLATES_JSON: String = """{
       "groups": {
         "amount": 1
       },
-      "confidence": 0.8,
+      "confidence": 0.9,
       "verified": true
     },
     {
@@ -614,7 +614,7 @@ internal const val BUNDLED_TEMPLATES_JSON: String = """{
       "sender": "^[A-Z]{2}-(CBSSBI|SBI)",
       "pattern": "Your A/?C\\s+[xX*]*\\d*?(\\d{4})\\s+Debited INR\\s?([\\d,]+(?:\\.\\d{1,2})?)\\s+on\\s+\\S+\\s+-\\s*(.+?)\\.?\\s+Avl Bal(?:ance)?\\s+INR\\s?([\\d,]+(?:\\.\\d{1,2})?)",
       "direction": "DEBIT",
-      "kind": "UNKNOWN",
+      "kind": "SPEND",
       "mode": "UNKNOWN",
       "groups": {
         "account": 1,
@@ -640,7 +640,7 @@ internal const val BUNDLED_TEMPLATES_JSON: String = """{
         "counterparty": 3,
         "balance": 4
       },
-      "confidence": 0.85,
+      "confidence": 0.9,
       "verified": true
     },
     {
@@ -672,7 +672,7 @@ internal const val BUNDLED_TEMPLATES_JSON: String = """{
       "groups": {
         "amount": 1
       },
-      "confidence": 0.8,
+      "confidence": 0.9,
       "verified": true
     },
     {
@@ -1104,7 +1104,7 @@ internal const val BUNDLED_TEMPLATES_JSON: String = """{
         "amount": 1,
         "account": 2
       },
-      "confidence": 0.85,
+      "confidence": 0.9,
       "verified": true
     },
     {
@@ -1119,7 +1119,7 @@ internal const val BUNDLED_TEMPLATES_JSON: String = """{
       "groups": {
         "amount": 1
       },
-      "confidence": 0.8,
+      "confidence": 0.9,
       "verified": true
     },
     {
@@ -1134,7 +1134,7 @@ internal const val BUNDLED_TEMPLATES_JSON: String = """{
       "groups": {
         "amount": 1
       },
-      "confidence": 0.8,
+      "confidence": 0.9,
       "verified": true
     },
     {
@@ -1149,7 +1149,7 @@ internal const val BUNDLED_TEMPLATES_JSON: String = """{
       "groups": {
         "amount": 1
       },
-      "confidence": 0.85,
+      "confidence": 0.9,
       "verified": true
     },
     {
@@ -1218,7 +1218,7 @@ internal const val BUNDLED_TEMPLATES_JSON: String = """{
         "amount": 1,
         "counterparty": 2
       },
-      "confidence": 0.85,
+      "confidence": 0.9,
       "verified": true
     },
     {
@@ -1571,7 +1571,7 @@ internal const val BUNDLED_TEMPLATES_JSON: String = """{
       "groups": {
         "amount": 1
       },
-      "confidence": 0.85,
+      "confidence": 0.9,
       "verified": true
     },
     {

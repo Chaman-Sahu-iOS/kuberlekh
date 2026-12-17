@@ -17,6 +17,7 @@ object Categories {
     const val HOME_SERVICES = "home.services"
     const val PERSONAL_CARE = "personal.care"
     const val GIFTS_DONATIONS = "gifts.donations"
+    const val INVESTMENTS = "money.investments"
 }
 
 data class UserRule(val pattern: Regex, val categoryId: String)
