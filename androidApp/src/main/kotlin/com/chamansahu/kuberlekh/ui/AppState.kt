@@ -54,6 +54,15 @@ class AppState(
 
     fun now(): Long = System.currentTimeMillis()
 
+    /** (year, month) today in the phone's time zone. */
+    fun currentYearMonth(): Pair<Int, Int> {
+        val d = com.chamansahu.kuberlekh.core.insights.CalendarMath.localDate(now(), offsetMinutes)
+        return d.year to d.month
+    }
+
+    fun monthReport(year: Int, month: Int): com.chamansahu.kuberlekh.core.insights.MonthReport =
+        host.read { com.chamansahu.kuberlekh.core.insights.MonthInsights.report(it.transactions(), year, month, now(), offsetMinutes) }
+
     fun home(): HomeSummary = host.read { Insights.home(it.transactions(), now(), offsetMinutes) }
     fun transactions(): List<Transaction> = host.read { it.transactions() }
     /** To review = last 30 days only; older unreviewed ones are summarised separately. */
