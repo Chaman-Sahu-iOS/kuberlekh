@@ -3,6 +3,10 @@ package com.chamansahu.kuberlekh.ui.add
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.app.DatePickerDialog
+import androidx.compose.ui.platform.LocalContext
+import com.chamansahu.kuberlekh.ui.dayOf
+import java.util.Calendar
 import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -72,6 +76,10 @@ fun AddScreen(state: AppState, contentPadding: PaddingValues, onDone: () -> Unit
     var modeName by rememberSaveable { mutableStateOf(PaymentMode.CASH.name) }
     var heard by rememberSaveable { mutableStateOf<String?>(null) }
     var voiceError by rememberSaveable { mutableStateOf<String?>(null) }
+    // When it was spent: null = now. Forgot yesterday's auto? Pick Yesterday or any past date.
+    var whenMillis by rememberSaveable { mutableStateOf<Long?>(null) }
+    var dateMode by rememberSaveable { mutableStateOf("today") } // today | yesterday | picked
+    val context = LocalContext.current
     val mode = PaymentMode.valueOf(modeName)
     val amount = AmountKeypad.toMoney(amountText)
 
@@ -125,6 +133,25 @@ fun AddScreen(state: AppState, contentPadding: PaddingValues, onDone: () -> Unit
                 fontWeight = FontWeight.ExtraBold,
                 color = if (amount == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onBackground,
             )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                val day = 86_400_000L
+                val now = System.currentTimeMillis()
+                FilterChip(selected = dateMode == "today", onClick = { whenMillis = null; dateMode = "today" }, label = { Text("Today") })
+                FilterChip(selected = dateMode == "yesterday", onClick = { whenMillis = now - day; dateMode = "yesterday" }, label = { Text("Yesterday") })
+                FilterChip(
+                    selected = dateMode == "picked",
+                    onClick = {
+                        val c = Calendar.getInstance().apply { timeInMillis = whenMillis ?: now }
+                        DatePickerDialog(context, { _, y, m, d ->
+                            whenMillis = Calendar.getInstance().apply { set(y, m, d) }.timeInMillis.coerceAtMost(System.currentTimeMillis())
+                            dateMode = "picked"
+                        }, c.get(Calendar.YEAR), c.get(Calendar.MONTH), c.get(Calendar.DAY_OF_MONTH)).apply {
+                            datePicker.maxDate = System.currentTimeMillis()
+                        }.show()
+                    },
+                    label = { Text(if (dateMode == "picked" && whenMillis != null) "📅 ${dayOf(whenMillis!!)}" else "📅 Pick date") },
+                )
+            }
             heard?.let {
                 Text("Heard: “$it”", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -209,8 +236,8 @@ fun AddScreen(state: AppState, contentPadding: PaddingValues, onDone: () -> Unit
                 onClick = {
                     val a = amount ?: return@Button
                     val label = note.trim().ifEmpty { CategoryCatalog.info(categoryId).short.takeIf { categoryId != null } ?: "Cash spend" }
-                    state.addSpend(a, label, mode, categoryId)
-                    amountText = ""; note = ""; categoryId = null; categoryPicked = false; heard = null
+                    state.addSpend(a, label, mode, categoryId, whenMillis ?: System.currentTimeMillis())
+                    amountText = ""; note = ""; categoryId = null; categoryPicked = false; heard = null; whenMillis = null; dateMode = "today"
                     onDone()
                 },
                 enabled = amount != null,

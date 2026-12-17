@@ -102,6 +102,14 @@ data class Transaction(
     val enriched: Boolean = false,
     /** Where it was reported: "HDFC Bank", or "HDFC Bank · Google Pay" when an app notification matched too. */
     val institution: String? = null,
+    /** The user's own note ("Dad's medicines"). */
+    val note: String? = null,
+    /**
+     * Stable key of the payee as the bank wrote it ([com.chamansahu.kuberlekh.core.categorize.MerchantNames.key]).
+     * Learned categories and names attach to this, so renaming "B121 SECTOR 5" to "Milk vendor" still
+     * matches the next SMS. Null for rows saved by older versions (the key of [merchant] is used then).
+     */
+    val merchantKey: String? = null,
 ) {
     /** Only spends need a category; money coming in, transfers and card bill payments never ask "who is this?". */
     val needsReview: Boolean

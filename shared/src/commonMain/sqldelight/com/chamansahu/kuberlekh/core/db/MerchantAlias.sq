@@ -1,0 +1,16 @@
+-- Names the user gave a payee ("B121 SECTOR 5" → "Milk vendor"), keyed like category rules.
+CREATE TABLE merchant_alias (
+    merchant_key TEXT NOT NULL PRIMARY KEY,
+    display_name TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+
+selectAllAliases:
+SELECT merchant_key, display_name FROM merchant_alias;
+
+upsertAlias:
+INSERT OR REPLACE INTO merchant_alias(merchant_key, display_name, updated_at)
+VALUES (?, ?, ?);
+
+deleteAllAliases:
+DELETE FROM merchant_alias;

@@ -12,6 +12,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -30,6 +35,7 @@ import com.chamansahu.kuberlekh.ui.activity.ActivityScreen
 import com.chamansahu.kuberlekh.ui.add.AddScreen
 import com.chamansahu.kuberlekh.ui.home.HomeScreen
 import com.chamansahu.kuberlekh.ui.insights.InsightsScreen
+import com.chamansahu.kuberlekh.ui.detail.TransactionDetailScreen
 import com.chamansahu.kuberlekh.ui.settings.SettingsScreen
 import com.chamansahu.kuberlekh.ui.split.SplitScreen
 
@@ -41,20 +47,38 @@ enum class Tab { HOME, ACTIVITY, ADD, SPLIT, INSIGHTS }
 fun KuberLekhApp(state: AppState) {
     var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
+    var openTxnId by rememberSaveable { mutableStateOf<String?>(null) }
     val version = state.version
     val reviewCount = remember(version) { state.toReview().size }
 
+    // Messages like "Marked as not a spend · Undo" or "Saved. 4 more … updated" show as a snackbar
+    // at the bottom of whichever screen is open.
+    val snackbar = remember { SnackbarHostState() }
+    val notice = state.notice
+    LaunchedEffect(notice) {
+        if (notice == null) return@LaunchedEffect
+        val canUndo = state.lastIgnoredId != null
+        val result = snackbar.showSnackbar(
+            message = notice,
+            actionLabel = if (canUndo) "Undo" else null,
+            withDismissAction = !canUndo,
+            duration = if (canUndo) SnackbarDuration.Long else SnackbarDuration.Short,
+        )
+        if (result == SnackbarResult.ActionPerformed && canUndo) state.undoIgnore() else state.clearNotice()
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
             NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                 NavigationBarItem(
-                    selected = tab == Tab.HOME, onClick = { showSettings = false; tab = Tab.HOME },
+                    selected = tab == Tab.HOME, onClick = { showSettings = false; openTxnId = null; tab = Tab.HOME },
                     icon = { Icon(painterResource(R.drawable.ic_home), contentDescription = null) },
                     label = { Text("Home") },
                 )
                 NavigationBarItem(
-                    selected = tab == Tab.ACTIVITY, onClick = { showSettings = false; tab = Tab.ACTIVITY },
+                    selected = tab == Tab.ACTIVITY, onClick = { showSettings = false; openTxnId = null; tab = Tab.ACTIVITY },
                     icon = {
                         BadgedBox(badge = { if (reviewCount > 0) Badge { Text("$reviewCount") } }) {
                             Icon(painterResource(R.drawable.ic_activity), contentDescription = null)
@@ -63,7 +87,7 @@ fun KuberLekhApp(state: AppState) {
                     label = { Text("Activity") },
                 )
                 NavigationBarItem(
-                    selected = tab == Tab.ADD, onClick = { showSettings = false; tab = Tab.ADD },
+                    selected = tab == Tab.ADD, onClick = { showSettings = false; openTxnId = null; tab = Tab.ADD },
                     icon = {
                         Box(
                             Modifier.size(44.dp).background(MaterialTheme.colorScheme.secondary, RoundedCornerShape(14.dp)),
@@ -77,18 +101,22 @@ fun KuberLekhApp(state: AppState) {
                     modifier = Modifier,
                 )
                 NavigationBarItem(
-                    selected = tab == Tab.SPLIT, onClick = { showSettings = false; tab = Tab.SPLIT },
+                    selected = tab == Tab.SPLIT, onClick = { showSettings = false; openTxnId = null; tab = Tab.SPLIT },
                     icon = { Icon(painterResource(R.drawable.ic_split), contentDescription = null) },
                     label = { Text("Split") },
                 )
                 NavigationBarItem(
-                    selected = tab == Tab.INSIGHTS, onClick = { showSettings = false; tab = Tab.INSIGHTS },
+                    selected = tab == Tab.INSIGHTS, onClick = { showSettings = false; openTxnId = null; tab = Tab.INSIGHTS },
                     icon = { Icon(painterResource(R.drawable.ic_insights), contentDescription = null) },
                     label = { Text("Insights") },
                 )
             }
         },
     ) { padding ->
+        openTxnId?.let { id ->
+            TransactionDetailScreen(state, id, padding, onClose = { openTxnId = null })
+            return@Scaffold
+        }
         if (showSettings) {
             SettingsScreen(state, padding, onBack = { showSettings = false })
             return@Scaffold
@@ -99,8 +127,9 @@ fun KuberLekhApp(state: AppState) {
                 onOpenReview = { tab = Tab.ACTIVITY },
                 onOpenInsights = { tab = Tab.INSIGHTS },
                 onOpenSettings = { showSettings = true },
+                onOpen = { openTxnId = it },
             )
-            Tab.ACTIVITY -> ActivityScreen(state, padding)
+            Tab.ACTIVITY -> ActivityScreen(state, padding, onOpen = { openTxnId = it })
             Tab.ADD -> AddScreen(state, padding, onDone = { tab = Tab.HOME })
             Tab.SPLIT -> SplitScreen(padding)
             Tab.INSIGHTS -> InsightsScreen(state, padding)

@@ -1,6 +1,7 @@
 package com.chamansahu.kuberlekh.ui.activity
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -51,7 +52,7 @@ import com.chamansahu.kuberlekh.ui.timeOf
 
 /** All spends, with the review queue pinned on top. Review lives here so the tab bar has room for Split. */
 @Composable
-fun ActivityScreen(state: AppState, contentPadding: PaddingValues) {
+fun ActivityScreen(state: AppState, contentPadding: PaddingValues, onOpen: (String) -> Unit) {
     val version = state.version
     val review = remember(version) { state.toReview() }
     val olderCount = remember(version) { state.olderToReviewCount() }
@@ -68,15 +69,6 @@ fun ActivityScreen(state: AppState, contentPadding: PaddingValues) {
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item { Text("Activity", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold) }
-        state.notice?.let { msg ->
-            item(key = "notice") {
-                SectionCard(container = MaterialTheme.colorScheme.primaryContainer) {
-                    Text(msg, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                    TextButton(onClick = { state.clearNotice() }) { Text("OK") }
-                }
-            }
-        }
-
         if (review.isNotEmpty()) {
             item {
                 Text(
@@ -86,7 +78,7 @@ fun ActivityScreen(state: AppState, contentPadding: PaddingValues) {
                     color = MaterialTheme.colorScheme.secondary,
                 )
             }
-            items(review, key = { "r-" + it.id }) { t -> ReviewCard(t, state) }
+            items(review, key = { "r-" + it.id }) { t -> ReviewCard(t, state, onOpen) }
         }
 
         if (olderCount > 0) {
@@ -118,20 +110,24 @@ fun ActivityScreen(state: AppState, contentPadding: PaddingValues) {
                 )
             }
             item(key = "l-$day") {
-                SectionCard { list.forEach { t -> TransactionRow(t, "${sourceLine(t)} · ${timeOf(t.occurredAtMillis)}") } }
+                SectionCard {
+                    list.forEach { t ->
+                        TransactionRow(t, "${sourceLine(t)} · ${timeOf(t.occurredAtMillis)}", Modifier.clickable { onOpen(t.id) })
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun ReviewCard(t: Transaction, state: AppState) {
+private fun ReviewCard(t: Transaction, state: AppState, onOpen: (String) -> Unit) {
     val reason = t.reviewReason()
     var showAll by remember(t.id) { mutableStateOf(false) }
     val name = prettyMerchant(t.merchant)
     SectionCard {
-        // Who, when, how much
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        // Who, when, how much (tap for details / rename / note)
+        Row(Modifier.clickable { onOpen(t.id) }, verticalAlignment = Alignment.CenterVertically) {
             MerchantAvatar(name, CategoryCatalog.groupOf(t.categoryId))
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {

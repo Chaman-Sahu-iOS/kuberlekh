@@ -1,0 +1,8 @@
+-- Version 4 → 5: notes, stable payee key, and names the user gives payees.
+ALTER TABLE txn ADD COLUMN note TEXT;
+ALTER TABLE txn ADD COLUMN merchant_key TEXT;
+CREATE TABLE merchant_alias (
+    merchant_key TEXT NOT NULL PRIMARY KEY,
+    display_name TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+);

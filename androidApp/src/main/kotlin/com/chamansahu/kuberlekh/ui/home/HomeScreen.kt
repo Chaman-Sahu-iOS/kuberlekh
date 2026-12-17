@@ -45,6 +45,7 @@ fun HomeScreen(
     onOpenReview: () -> Unit,
     onOpenInsights: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpen: (String) -> Unit = {},
 ) {
     val version = state.version
     val s = remember(version) { state.home() }
@@ -87,7 +88,7 @@ fun HomeScreen(
         if (s.recent.isNotEmpty()) item {
             SectionCard {
                 Text("Recent", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                s.recent.forEach { t -> TransactionRow(t, "${sourceLine(t)} · ${timeOf(t.occurredAtMillis)}") }
+                s.recent.forEach { t -> TransactionRow(t, "${sourceLine(t)} · ${timeOf(t.occurredAtMillis)}", Modifier.clickable { onOpen(t.id) }) }
             }
         }
     }
