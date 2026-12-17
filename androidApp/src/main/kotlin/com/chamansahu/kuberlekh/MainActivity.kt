@@ -13,6 +13,8 @@ import com.chamansahu.kuberlekh.security.AppLock
 import com.chamansahu.kuberlekh.ui.AppState
 import com.chamansahu.kuberlekh.ui.KuberLekhApp
 import com.chamansahu.kuberlekh.ui.LockScreen
+import com.chamansahu.kuberlekh.ui.onboarding.Onboarding
+import com.chamansahu.kuberlekh.ui.onboarding.OnboardingScreen
 import com.chamansahu.kuberlekh.ui.theme.KuberLekhTheme
 import java.util.TimeZone
 
@@ -22,6 +24,7 @@ class MainActivity : FragmentActivity() {
     private var locked by mutableStateOf(false)
     private var lockMessage by mutableStateOf<String?>(null)
     private var prompting = false
+    private var onboarded by mutableStateOf(true)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -35,11 +38,16 @@ class MainActivity : FragmentActivity() {
         val debuggable = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
         state = AppState(applicationContext, engineHost, offsetMinutes, debuggable)
         locked = AppLock.shouldLock(this)
+        onboarded = Onboarding.isDone(this)
 
         setContent {
             KuberLekhTheme {
                 // While locked nothing from the app is composed, so no amounts or names are drawn.
-                if (locked) LockScreen(lockMessage, onUnlock = ::askToUnlock) else KuberLekhApp(state)
+                when {
+                    locked -> LockScreen(lockMessage, onUnlock = ::askToUnlock)
+                    !onboarded -> OnboardingScreen(state, onFinish = { Onboarding.setDone(this); onboarded = true })
+                    else -> KuberLekhApp(state)
+                }
             }
         }
     }

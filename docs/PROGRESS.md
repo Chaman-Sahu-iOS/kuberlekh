@@ -60,6 +60,9 @@ Working rules: security at every step (`docs/SECURITY.md`); no permission before
 
 ## Log (newest first)
 
+### 17 Dec 2026 (first-run setup)
+- Branch `feature/onboarding`. Blueprint S2: Welcome → Bank SMS (allow → starts 6-month import) → Payment app notifications (opens Android's access screen; re-checks on return) → Your names (comma-separated, encrypted) → App lock → "You're set" with the resulting mode (Full auto / SMS / Notifications / Manual) explained. Every step can be skipped ("Skip setup" / "Not now"); everything stays changeable in Me. Shown once (`Onboarding.done_v1`), after the app lock if that is on.
+
 ### 17 Dec 2026 (app lock)
 - Branch `feature/app-lock`. `androidx.biometric` 1.1.0. Settings → App lock switch (must unlock once to turn it on or off). When on: lock screen at start and after 30 s in the background; fingerprint/face or the phone's PIN/pattern (`BIOMETRIC_WEAK | DEVICE_CREDENTIAL`, works on Android 8+). While locked nothing from the app is composed. SMS capture keeps working in the background. `MainActivity` is now a `FragmentActivity` (needed by the prompt).
 - Category chips now say "Groceries · daily needs" / "Groceries · Zepto, Blinkit…" etc. (`CategoryInfo.short`); new categories: Shopping in store, Rent, Insurance, Education, Travel & stays.
