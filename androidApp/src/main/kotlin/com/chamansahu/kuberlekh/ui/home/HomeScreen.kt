@@ -78,7 +78,7 @@ fun HomeScreen(
             SectionCard {
                 Text("No spends yet", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 Text(
-                    "Tap + to add a cash spend by keypad or voice. Bank SMS capture comes next.",
+                    "Tap Me → Bank SMS to log bank and card spends automatically, or tap + to add cash by keypad or voice.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

@@ -1,6 +1,14 @@
 package com.chamansahu.kuberlekh.ui.settings
 
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import com.chamansahu.kuberlekh.capture.SmsCapture
+import com.chamansahu.kuberlekh.core.mode.CaptureMode
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -37,6 +45,14 @@ fun SettingsScreen(state: AppState, contentPadding: PaddingValues, onBack: () ->
     var input by remember { mutableStateOf("") }
     var message by remember { mutableStateOf<String?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    var smsAllowed by remember { mutableStateOf(state.smsAllowed()) }
+    var smsDenied by remember { mutableStateOf(false) }
+    val smsPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        smsAllowed = state.smsAllowed()
+        smsDenied = !smsAllowed
+        if (smsAllowed) state.importSms()
+    }
     var dataMessage by remember { mutableStateOf<String?>(null) }
 
     if (confirmDelete) {
@@ -84,6 +100,50 @@ fun SettingsScreen(state: AppState, contentPadding: PaddingValues, onBack: () ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = onBack) { Text("← Back") }
                 Text("Settings", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            }
+        }
+        item {
+            SectionCard {
+                Text("Bank SMS", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                if (!smsAllowed) {
+                    Text(
+                        "Let KuberLekh read bank and card alerts to log spends automatically. Only business " +
+                            "senders (like AD-HDFCBK) are read, never personal chats or OTPs. Messages are " +
+                            "read on this phone and never leave it; only the amount, merchant and date are saved.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Button(onClick = { smsPermission.launch(SmsCapture.PERMISSIONS) }) { Text("Allow SMS access") }
+                    if (smsDenied) {
+                        Text(
+                            "Permission was not given. You can turn it on in the app's settings (Permissions → SMS).",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                        TextButton(onClick = {
+                            context.startActivity(
+                                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                            )
+                        }) { Text("Open app settings") }
+                    }
+                } else {
+                    Text(
+                        "On · new bank alerts are logged as they arrive" +
+                            if (state.captureMode() == CaptureMode.SMS_ONLY) " (SMS only mode)" else "",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    OutlinedButton(onClick = { state.importSms() }) {
+                        Text("Import last ${SmsCapture.IMPORT_DAYS / 30} months")
+                    }
+                    Text(
+                        "Already imported messages are skipped. To turn this off, remove the SMS permission in the app's settings.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                state.smsStatus?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary) }
             }
         }
         item {
