@@ -14,3 +14,6 @@ VALUES (?, ?, ?);
 
 deleteAllRules:
 DELETE FROM category_rule;
+
+deleteRulesForCategory:
+DELETE FROM category_rule WHERE category_id = ?;

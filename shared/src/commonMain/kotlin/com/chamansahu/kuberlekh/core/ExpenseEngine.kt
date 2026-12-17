@@ -1,5 +1,7 @@
 package com.chamansahu.kuberlekh.core
 
+import com.chamansahu.kuberlekh.core.categorize.CategoryCatalog
+import com.chamansahu.kuberlekh.core.categorize.CategoryInfo
 import com.chamansahu.kuberlekh.core.categorize.CategoryRuleStore
 import com.chamansahu.kuberlekh.core.categorize.InMemoryCategoryRuleStore
 import com.chamansahu.kuberlekh.core.categorize.MerchantNames
@@ -76,6 +78,42 @@ class ExpenseEngine(
     private val rules: CategoryRuleStore = InMemoryCategoryRuleStore(),
 ) {
     private val parser = AlertParser(templates)
+
+    init {
+        CategoryCatalog.setCustom(rules.customCategories())
+    }
+
+    /**
+     * Makes a category of the user's own ("Pet care", under Home). Returns it, or null if
+     * [CategoryCatalog.nameProblem] objects to the name (empty, too long, already exists).
+     */
+    fun addCategory(name: String, group: String): CategoryInfo? {
+        if (CategoryCatalog.nameProblem(name) != null) return null
+        val info = CategoryCatalog.customInfo(CategoryCatalog.CUSTOM_PREFIX + ids.next(), CategoryCatalog.cleanName(name), group)
+        rules.putCustomCategory(info)
+        CategoryCatalog.setCustom(rules.customCategories())
+        return info
+    }
+
+    /**
+     * Deletes one of the user's categories. Its spends become Uncategorised and payees stop being
+     * filed under it. Built-in categories can't be deleted. Returns how many transactions changed.
+     */
+    fun deleteCategory(id: String): Int {
+        if (!CategoryCatalog.isCustom(id)) return 0
+        rules.deleteCustomCategory(id)
+        CategoryCatalog.setCustom(rules.customCategories())
+        var changed = 0
+        for (t in store.all()) {
+            if (t.categoryId != id) continue
+            store.upsert(t.copy(categoryId = null))
+            changed++
+        }
+        return changed
+    }
+
+    /** How many transactions are filed under [categoryId] (shown before deleting it). */
+    fun countIn(categoryId: String): Int = store.all().count { it.categoryId == categoryId }
 
     fun ingest(event: RawEvent): IngestResult {
         releaseExpiredMerchantPayments(event.receivedAtMillis)
@@ -334,7 +372,8 @@ class ExpenseEngine(
     /** Wipes every transaction on this device. Settings asks the user to confirm first. */
     fun deleteAllData() {
         store.clear()
-        rules.clear()
+        rules.clear() // also the user's own categories
+        CategoryCatalog.setCustom(emptyList())
         enricher.clear()
     }
 

@@ -1,5 +1,6 @@
 package com.chamansahu.kuberlekh.ui.detail
 
+import com.chamansahu.kuberlekh.ui.category.NewCategoryChip
 import android.app.DatePickerDialog
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
@@ -190,6 +191,7 @@ fun TransactionDetailScreen(state: AppState, id: String, contentPadding: Padding
                         label = { Text(c.short) }, leadingIcon = { Dot(AppColors.group(c.group)) })
                 }
                 if (!showAllCategories) TextButton(onClick = { showAllCategories = true }) { Text("All categories") }
+                else NewCategoryChip(state) { categoryId = it }
             }
             if (!manual) {
                 Text("Future payments to this payee will use the same category.", style = MaterialTheme.typography.labelSmall,

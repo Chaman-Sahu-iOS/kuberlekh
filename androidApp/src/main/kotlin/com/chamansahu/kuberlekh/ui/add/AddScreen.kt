@@ -1,5 +1,6 @@
 package com.chamansahu.kuberlekh.ui.add
 
+import com.chamansahu.kuberlekh.ui.category.NewCategoryChip
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -190,6 +191,7 @@ fun AddScreen(state: AppState, contentPadding: PaddingValues, onDone: () -> Unit
                         leadingIcon = { Dot(AppColors.group(c.group)) },
                     )
                 }
+                NewCategoryChip(state) { categoryId = it; categoryPicked = true }
             }
         }
 

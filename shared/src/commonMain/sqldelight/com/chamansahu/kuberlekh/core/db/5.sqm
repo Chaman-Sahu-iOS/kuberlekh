@@ -1,0 +1,7 @@
+-- Version 5 → 6: categories the user makes.
+CREATE TABLE custom_category (
+    id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL,
+    group_id TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+);

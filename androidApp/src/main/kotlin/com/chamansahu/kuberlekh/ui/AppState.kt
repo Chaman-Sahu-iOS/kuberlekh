@@ -171,9 +171,28 @@ class AppState(
         return host.write { it.setOwnerNames(clean) }
     }
 
+    // ---- your own categories ----
+
+    /** Creates a category; returns its id, or null if the name isn't allowed. */
+    fun addCategory(name: String, group: String): String? {
+        val info = host.write { it.addCategory(name, group) } ?: return null
+        notice = "Added \"${info.short}\"."
+        return info.id
+    }
+
+    fun customCategories(): List<com.chamansahu.kuberlekh.core.categorize.CategoryInfo> =
+        host.read { com.chamansahu.kuberlekh.core.categorize.CategoryCatalog.customCategories }
+
+    fun countInCategory(id: String): Int = host.read { it.countIn(id) }
+
+    fun deleteCategory(id: String) {
+        val n = host.write { it.deleteCategory(id) }
+        notice = if (n > 0) "Category deleted. $n spends are now Uncategorised." else "Category deleted."
+    }
+
     fun addSampleData() { host.write { DemoData.seed(it, now(), offsetMinutes) } }
 
-    /** Deletes every transaction on this phone. Settings (your names) are kept. */
+    /** Deletes every transaction, learned rule and your own categories on this phone. Settings (your names) are kept. */
     fun deleteAllData() { host.write { it.deleteAllData() } }
 
     // ---- capture ----
