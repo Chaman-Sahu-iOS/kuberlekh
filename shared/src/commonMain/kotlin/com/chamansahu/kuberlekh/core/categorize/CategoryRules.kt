@@ -16,6 +16,13 @@ interface CategoryRuleStore {
     /** Removes the category and every rule that pointed at it. */
     fun deleteCustomCategory(id: String)
     fun clear()
+    /** Replaces everything (restore from backup). */
+    fun replaceAll(rules: Map<String, String>, names: Map<String, String>, custom: List<CategoryInfo>) {
+        clear()
+        custom.forEach(::putCustomCategory)
+        rules.forEach { (k, v) -> put(k, v) }
+        names.forEach { (k, v) -> putName(k, v) }
+    }
 }
 
 class InMemoryCategoryRuleStore : CategoryRuleStore {
