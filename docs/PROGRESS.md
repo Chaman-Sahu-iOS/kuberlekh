@@ -60,6 +60,10 @@ Working rules: security at every step (`docs/SECURITY.md`); no permission before
 
 ## Log (newest first)
 
+### 20 Dec 2026 (delete any transaction)
+- Branch `feature/delete-any` (after `feature/notif-templates`). Delete now on every transaction's detail screen, not only own entries; snackbar Undo puts it back exactly.
+- Deleted bank/app transactions stay deleted: their message ids go to a new `deleted_event` table (ids only, schema v6→v7 `6.sqm`), and ingest drops them (`DropReason.DELETED_BY_USER`) on "Import last 6 months" or a repeated alert. Undo removes the ids; Delete all data clears them; backups carry them (`deletedEventIds`, optional field). Clears "possible duplicate" marks pointing at a deleted item. 132 core tests pass.
+
 ### 20 Dec 2026 (notification samples checked)
 - Branch `feature/notif-templates`. 110 real notifications from Chaman's phone (2+ days): GPay/PhonePe/Paytm **do not notify for payments you make**; only money received ("<name>: <name> · sent ₹X to you."). Everything else was ads, loan offers, statements, delivery status. Decision: spends come from bank SMS; notifications are optional and only add the sender's name for money received.
 - Bug fixed: `phonepe.paid.notification` matched "sent ₹X to you" (regex is case-insensitive) and logged money received as a spend. Paid templates now refuse "to you"; new `phonepe.received.notification` (CREDIT/INCOME, verified on the real sample). Ads with amounts confirmed not parsed. 128 core tests pass.

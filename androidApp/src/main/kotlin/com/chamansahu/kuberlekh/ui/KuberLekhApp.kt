@@ -57,14 +57,14 @@ fun KuberLekhApp(state: AppState) {
     val notice = state.notice
     LaunchedEffect(notice) {
         if (notice == null) return@LaunchedEffect
-        val canUndo = state.lastIgnoredId != null
+        val canUndo = state.canUndo
         val result = snackbar.showSnackbar(
             message = notice,
             actionLabel = if (canUndo) "Undo" else null,
             withDismissAction = !canUndo,
             duration = if (canUndo) SnackbarDuration.Long else SnackbarDuration.Short,
         )
-        if (result == SnackbarResult.ActionPerformed && canUndo) state.undoIgnore() else state.clearNotice()
+        if (result == SnackbarResult.ActionPerformed && canUndo) state.undo() else state.clearNotice()
     }
 
     Scaffold(

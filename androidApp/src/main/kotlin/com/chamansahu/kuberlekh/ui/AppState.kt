@@ -100,7 +100,7 @@ class AppState(
     var notice by mutableStateOf<String?>(null)
         private set
 
-    fun clearNotice() { notice = null; lastIgnoredId = null }
+    fun clearNotice() { notice = null; lastIgnoredId = null; lastDeleted = null }
 
     fun confirm(id: String) { host.write { it.confirm(id) } }
 
@@ -120,7 +120,28 @@ class AppState(
         notice = if (others > 0) "Saved. $others other payments to this payee were updated too." else "Saved."
     }
 
-    fun deleteManual(id: String) { host.write { it.deleteManual(id) }; notice = "Entry deleted." }
+    /** Deletes any transaction; Undo on the snackbar puts it back. */
+    fun delete(id: String) {
+        val gone = host.write { it.delete(id) } ?: return
+        lastIgnoredId = null
+        lastDeleted = gone
+        notice = "Deleted."
+    }
+
+    /** The last deleted transaction, for Undo. */
+    var lastDeleted by mutableStateOf<Transaction?>(null)
+        private set
+
+    val canUndo: Boolean get() = lastIgnoredId != null || lastDeleted != null
+
+    fun undo() {
+        val t = lastDeleted
+        if (t != null) {
+            host.write { it.undoDelete(t) }
+            lastDeleted = null
+            notice = null
+        } else undoIgnore()
+    }
     fun restore(id: String) { host.write { it.restore(id) } }
 
     /** Id of the last "Not a spend", for Undo. */
@@ -154,6 +175,7 @@ class AppState(
     fun ignore(id: String) {
         statusBeforeIgnore = transaction(id)?.status
         host.write { it.ignore(id) }
+        lastDeleted = null
         lastIgnoredId = id
         notice = "Marked as not a spend."
     }

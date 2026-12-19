@@ -86,8 +86,14 @@ fun TransactionDetailScreen(state: AppState, id: String, contentPadding: Padding
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text("Delete this entry?") },
-            text = { Text("It will be removed from your spends. This can't be undone.") },
-            confirmButton = { TextButton(onClick = { state.deleteManual(id); onClose() }) { Text("Delete", color = MaterialTheme.colorScheme.error) } },
+            text = {
+                Text(
+                    if (manual) "It will be removed from your spends."
+                    else "It will be removed from your spends and won't come back if you import SMS again. " +
+                        "If it simply isn't spending (a transfer, a refund to you), \"Not a spend\" keeps it hidden but findable."
+                )
+            },
+            confirmButton = { TextButton(onClick = { state.delete(id); onClose() }) { Text("Delete", color = MaterialTheme.colorScheme.error) } },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
         )
     }
@@ -221,9 +227,7 @@ fun TransactionDetailScreen(state: AppState, id: String, contentPadding: Padding
             } else {
                 OutlinedButton(onClick = { state.ignore(id); onClose() }) { Text("Not a spend") }
             }
-            if (manual) {
-                TextButton(onClick = { confirmDelete = true }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
-            }
+            TextButton(onClick = { confirmDelete = true }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
         }
     }
 }

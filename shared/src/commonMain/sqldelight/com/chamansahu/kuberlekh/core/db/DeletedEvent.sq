@@ -1,0 +1,17 @@
+-- Ids of bank/app messages behind transactions the user deleted, so re-importing SMS doesn't
+-- bring them back. Ids only, never message text.
+CREATE TABLE deleted_event (
+    event_id TEXT NOT NULL PRIMARY KEY
+);
+
+selectAllDeleted:
+SELECT event_id FROM deleted_event;
+
+insertDeleted:
+INSERT OR IGNORE INTO deleted_event(event_id) VALUES (?);
+
+removeDeleted:
+DELETE FROM deleted_event WHERE event_id = ?;
+
+deleteAllDeleted:
+DELETE FROM deleted_event;
