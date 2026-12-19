@@ -34,11 +34,12 @@ object NotificationSamples {
     fun clear(context: Context) { file(context).delete() }
 
     @Synchronized
-    fun record(context: Context, pkg: String, text: String) {
+    fun record(context: Context, pkg: String, text: String, postedAtMillis: Long) {
         if (!isOn(context)) return
         val f = file(context)
         if (f.exists() && count(context) >= MAX_LINES) return
-        val line = "$pkg | " + Masker.mask(text).replace('\n', ' ').replace('|', '/')
+        // "package | time | masked text": the time lets us match a notification to its bank SMS.
+        val line = "$pkg | $postedAtMillis | " + Masker.mask(text).replace('\n', ' ').replace('|', '/')
         f.appendText(line + "\n")
     }
 

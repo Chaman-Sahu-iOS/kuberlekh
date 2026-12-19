@@ -146,7 +146,7 @@
       "institution": "Google Pay",
       "source": "NOTIFICATION",
       "sender": "^com\\.google\\.android\\.apps\\.nbu\\.paisa\\.user$",
-      "pattern": "(?:You )?paid\\s+₹\\s?([\\d,]+(?:\\.\\d{1,2})?)\\s+to\\s+(.+?)(?:\\.|$)",
+      "pattern": "(?:You )?paid\\s+₹\\s?([\\d,]+(?:\\.\\d{1,2})?)\\s+to\\s+(?!you\\b)(.+?)(?:\\.|$)",
       "direction": "DEBIT",
       "kind": "SPEND",
       "mode": "UPI",
@@ -162,7 +162,7 @@
       "institution": "PhonePe",
       "source": "NOTIFICATION",
       "sender": "^com\\.phonepe\\.app$",
-      "pattern": "(?:Paid|Sent)\\s+₹\\s?([\\d,]+(?:\\.\\d{1,2})?)\\s+to\\s+(.+?)(?:\\.|$)",
+      "pattern": "(?:Paid|Sent)\\s+₹\\s?([\\d,]+(?:\\.\\d{1,2})?)\\s+to\\s+(?!you\\b)(.+?)(?:\\.|$)",
       "direction": "DEBIT",
       "kind": "SPEND",
       "mode": "UPI",
@@ -172,6 +172,23 @@
       },
       "confidence": 0.85,
       "verified": false
+    },
+    {
+      "id": "phonepe.received.notification",
+      "institution": "PhonePe",
+      "source": "NOTIFICATION",
+      "sender": "^com\\.phonepe\\.app$",
+      "pattern": "^([^:·]+?)\\s*(?::[^·]*)?·\\s*sent\\s+₹\\s?([\\d,]+(?:\\.\\d{1,2})?)\\s+to\\s+you\\b",
+      "direction": "CREDIT",
+      "kind": "INCOME",
+      "mode": "UPI",
+      "groups": {
+        "amount": 2,
+        "counterparty": 1
+      },
+      "confidence": 0.9,
+      "verified": true,
+      "_comment": "Seen on Chaman's phone 20 Dec 2026 (title '<name>: <name>', body 'sent ₹X to you.'). Outgoing payments get no notification."
     },
     {
       "id": "swiggy.order.notification",

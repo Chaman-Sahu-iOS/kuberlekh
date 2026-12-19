@@ -153,7 +153,7 @@ internal const val BUNDLED_TEMPLATES_JSON: String = """{
       "institution": "Google Pay",
       "source": "NOTIFICATION",
       "sender": "^com\\.google\\.android\\.apps\\.nbu\\.paisa\\.user${'$'}",
-      "pattern": "(?:You )?paid\\s+₹\\s?([\\d,]+(?:\\.\\d{1,2})?)\\s+to\\s+(.+?)(?:\\.|${'$'})",
+      "pattern": "(?:You )?paid\\s+₹\\s?([\\d,]+(?:\\.\\d{1,2})?)\\s+to\\s+(?!you\\b)(.+?)(?:\\.|${'$'})",
       "direction": "DEBIT",
       "kind": "SPEND",
       "mode": "UPI",
@@ -169,7 +169,7 @@ internal const val BUNDLED_TEMPLATES_JSON: String = """{
       "institution": "PhonePe",
       "source": "NOTIFICATION",
       "sender": "^com\\.phonepe\\.app${'$'}",
-      "pattern": "(?:Paid|Sent)\\s+₹\\s?([\\d,]+(?:\\.\\d{1,2})?)\\s+to\\s+(.+?)(?:\\.|${'$'})",
+      "pattern": "(?:Paid|Sent)\\s+₹\\s?([\\d,]+(?:\\.\\d{1,2})?)\\s+to\\s+(?!you\\b)(.+?)(?:\\.|${'$'})",
       "direction": "DEBIT",
       "kind": "SPEND",
       "mode": "UPI",
@@ -179,6 +179,23 @@ internal const val BUNDLED_TEMPLATES_JSON: String = """{
       },
       "confidence": 0.85,
       "verified": false
+    },
+    {
+      "id": "phonepe.received.notification",
+      "institution": "PhonePe",
+      "source": "NOTIFICATION",
+      "sender": "^com\\.phonepe\\.app${'$'}",
+      "pattern": "^([^:·]+?)\\s*(?::[^·]*)?·\\s*sent\\s+₹\\s?([\\d,]+(?:\\.\\d{1,2})?)\\s+to\\s+you\\b",
+      "direction": "CREDIT",
+      "kind": "INCOME",
+      "mode": "UPI",
+      "groups": {
+        "amount": 2,
+        "counterparty": 1
+      },
+      "confidence": 0.9,
+      "verified": true,
+      "_comment": "Seen on Chaman's phone 20 Dec 2026 (title '<name>: <name>', body 'sent ₹X to you.'). Outgoing payments get no notification."
     },
     {
       "id": "swiggy.order.notification",
@@ -2015,7 +2032,8 @@ internal const val BUNDLED_TEMPLATES_JSON: String = """{
       "pattern": "\\bClick to claim\\b|\\bready to be credited\\b|\\bAccount credited with \\d+ FREE\\b|\\bhas been credited in your account for \\d+ days\\b"
     }
   ]
-}"""
+}
+"""
 
 object BundledTemplates {
     private val set by lazy { TemplateLoader.parse(BUNDLED_TEMPLATES_JSON) }
