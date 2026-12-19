@@ -32,6 +32,15 @@ and every phase ends with a security gate. If a change can't meet a rule here, s
 | Settle up | Phishing payment links | App only creates its own UPI links; never opens links from incoming messages | Phase 2 |
 | Build | Malicious dependency, leaked secrets | Pinned versions, CI secret store only, signed releases, R8 on Android | ongoing |
 
+## Backup & export
+
+- **Backup file (`.klbackup`)**: AES-256-GCM, key from the user's password with PBKDF2-HMAC-SHA256 (600,000 iterations, 16-byte random salt, 12-byte random IV). Layout `"KLBK" | version | iterations | salt | IV | ciphertext+tag`; the header is authenticated (AAD). Format in `shared/.../backup/BackupFile.kt`; platform crypto behind `BackupCrypto`.
+- Password: min 8 characters, typed twice, never stored or logged; a forgotten password means the backup can't be opened (said in the UI). Password char arrays are wiped after use.
+- Opening: size cap 64 MB, iteration count must be 100k–5M (a crafted file can't stall the phone), file is decrypted and fully parsed **before** anything on the phone is replaced; restore asks first and says it can't be undone.
+- Contents: parsed transactions, learned payee categories/names, own categories, owner names. Never raw SMS/notification text; held merchant messages are not included.
+- Files are written/read only through Android's file picker (Storage Access Framework): no storage permission, no INTERNET permission. Android auto-backup stays disabled.
+- **CSV export is not encrypted**; the app warns before saving. Cells starting with `= + - @` get a leading `'` (spreadsheet formula injection).
+
 ## Security gates
 
 - [ ] **Phase 0:** threat model reviewed; `tools/mask_corpus.py` checked on a real export; secrets policy agreed (this file).

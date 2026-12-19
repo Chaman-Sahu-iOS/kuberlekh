@@ -349,6 +349,7 @@ fun SettingsScreen(state: AppState, contentPadding: PaddingValues, onBack: () ->
                 NewCategoryChip(state) { }
             }
         }
+        item { BackupSection(state) }
         item {
             SectionCard {
                 Text("Your data", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)

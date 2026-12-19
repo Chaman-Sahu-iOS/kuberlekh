@@ -7,7 +7,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import android.net.Uri
 import com.chamansahu.kuberlekh.EngineHost
+import com.chamansahu.kuberlekh.backup.AndroidBackupCrypto
+import com.chamansahu.kuberlekh.core.backup.BackupException
+import com.chamansahu.kuberlekh.core.backup.BackupFile
+import com.chamansahu.kuberlekh.core.backup.BackupJson
+import com.chamansahu.kuberlekh.core.backup.CsvExport
 import com.chamansahu.kuberlekh.capture.NotificationSamples
 import com.chamansahu.kuberlekh.capture.PaymentNotificationListener
 import com.chamansahu.kuberlekh.capture.SmsCapture
@@ -169,6 +175,74 @@ class AppState(
         val clean = SelfTransferDetector.cleanNames(names)
         host.settings.setOwnerNames(clean)
         return host.write { it.setOwnerNames(clean) }
+    }
+
+    // ---- backup & export ----
+
+    /** "Saving backup…" etc. while a backup job runs; null when idle. */
+    var backupBusy by mutableStateOf<String?>(null)
+        private set
+
+    private fun backgroundJob(busy: String, job: () -> String) {
+        if (backupBusy != null) return
+        backupBusy = busy
+        thread(name = "kuberlekh-backup") {
+            val message = try {
+                job()
+            } catch (e: BackupException) {
+                e.message ?: "Something went wrong."
+            } catch (e: Exception) {
+                // No file contents or paths in the message: just what to do next.
+                "Couldn't finish. Check the file or storage location and try again."
+            }
+            main.post { backupBusy = null; notice = message }
+        }
+    }
+
+    /** Spending as a spreadsheet (not encrypted; Settings warns first). */
+    fun exportCsv(uri: Uri) = backgroundJob("Exporting…") {
+        val csv = host.read { CsvExport.transactions(it.transactions(), offsetMinutes) }
+        val out = context.contentResolver.openOutputStream(uri, "wt") ?: error("no stream")
+        out.use { it.write(csv.encodeToByteArray()) }
+        "Spreadsheet saved."
+    }
+
+    /** Password-protected backup of everything (transactions, learned payees, your categories, names). */
+    fun saveBackup(uri: Uri, password: CharArray) = backgroundJob("Saving backup…") {
+        try {
+            val json = host.read { it.backupData(host.settings.ownerNames(), now()) }.let(BackupJson::encode)
+            val bytes = BackupFile.seal(json, password, AndroidBackupCrypto)
+            val out = context.contentResolver.openOutputStream(uri, "wt") ?: error("no stream")
+            out.use { it.write(bytes) }
+            "Backup saved. Keep the password safe: it can't be recovered."
+        } finally {
+            password.fill(' ')
+        }
+    }
+
+    /** Replaces everything on this phone with the backup. Settings asks the user to confirm first. */
+    fun restoreBackup(uri: Uri, password: CharArray) = backgroundJob("Restoring…") {
+        try {
+            val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
+                val buf = java.io.ByteArrayOutputStream()
+                val chunk = ByteArray(64 * 1024)
+                while (true) {
+                    val n = input.read(chunk)
+                    if (n < 0) break
+                    buf.write(chunk, 0, n)
+                    if (buf.size() > BackupFile.MAX_BYTES) throw BackupException(BackupException.Reason.TOO_LARGE, "This file is too large to be a KuberLekh backup.")
+                }
+                buf.toByteArray()
+            } ?: error("no stream")
+            // Decrypt and parse fully before touching anything on this phone.
+            val data = BackupJson.decode(BackupFile.open(bytes, password, AndroidBackupCrypto))
+            val names = SelfTransferDetector.cleanNames(data.ownerNames)
+            host.settings.setOwnerNames(names)
+            val n = host.write { it.restoreBackup(data.copy(ownerNames = names)) }
+            "Restored $n transactions."
+        } finally {
+            password.fill(' ')
+        }
     }
 
     // ---- your own categories ----
