@@ -53,6 +53,15 @@ class SqlCategoryRuleStore(driver: SqlDriver, private val clock: () -> Long) : C
         cache[merchantKey] = categoryId
     }
 
+    override fun replaceAll(rules: Map<String, String>, names: Map<String, String>, custom: List<CategoryInfo>) {
+        queries.transaction {
+            clear()
+            custom.forEach(::putCustomCategory)
+            rules.forEach { (k, v) -> put(k, v) }
+            names.forEach { (k, v) -> putName(k, v) }
+        }
+    }
+
     override fun clear() {
         queries.deleteAllRules()
         aliasQueries.deleteAllAliases()

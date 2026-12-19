@@ -60,6 +60,11 @@ Working rules: security at every step (`docs/SECURITY.md`); no permission before
 
 ## Log (newest first)
 
+### 17 Dec 2026 (backup & export)
+- Branch `feature/backup` (on top of `feature/custom-categories`). Settings → **Backup & export**: Save backup (password twice → file picker → `KuberLekh-YYYY-MM-DD.klbackup`), Restore from backup (pick file → password → replaces everything after a warning), Export spreadsheet (CSV, with "not locked" warning).
+- Shared `backup/`: `BackupData`, `BackupJson` (format v1; unknown values skip one transaction, newer version refused), `BackupFile` (encrypted container, see SECURITY.md), `CsvExport` (UTF-8 BOM, formula-injection safe). Engine `backupData()` / `restoreBackup()`; stores got `replaceAll` (one DB transaction in SQL). Android `AndroidBackupCrypto` (PBKDF2 + AES-GCM). 125 core tests pass.
+- Later: "last backup" date + gentle reminder; iOS uses the same file format (CommonCrypto/CryptoKit).
+
 ### 17 Dec 2026 (your own categories)
 - Branch `feature/custom-categories`. Users can make categories ("Pet care", "Gym"): name + which group it belongs to (decides colour and where it shows in Insights). Ids are `custom.<uuid>`; names 1–30 letters, no duplicates of built-in or own names, max 50.
 - Shared: `CategoryCatalog` = built-in + custom (`setCustom`, `customInfo`, `nameProblem`, `cleanName`; a deleted custom id reads as Uncategorised). `CategoryRuleStore` keeps them (`customCategories`, `putCustomCategory`, `deleteCustomCategory` also drops payee rules pointing at it). `ExpenseEngine.addCategory / deleteCategory / countIn`; engine start loads them into the catalogue; Delete all data wipes them.

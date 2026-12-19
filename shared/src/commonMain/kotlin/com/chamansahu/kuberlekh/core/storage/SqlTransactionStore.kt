@@ -45,6 +45,15 @@ class SqlTransactionStore(driver: SqlDriver) : TransactionStore {
         cache.clear()
     }
 
+    override fun replaceAll(txns: List<Transaction>) {
+        queries.transaction {
+            queries.deleteAll()
+            txns.forEach { queries.upsert(toRow(it)) }
+        }
+        cache.clear()
+        txns.forEach { cache[it.id] = it }
+    }
+
     companion object {
         /** Creates the tables on a fresh database. Call once when opening a new driver. */
         fun createSchema(driver: SqlDriver) {

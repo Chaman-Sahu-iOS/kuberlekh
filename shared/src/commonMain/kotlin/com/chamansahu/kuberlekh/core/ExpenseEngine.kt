@@ -48,6 +48,8 @@ interface TransactionStore {
     fun delete(id: String)
     /** Deletes everything ("Delete all data" in Settings). */
     fun clear()
+    /** Replaces everything (restore from backup). SQL stores do it in one database transaction. */
+    fun replaceAll(txns: List<Transaction>) { clear(); txns.forEach(::upsert) }
 }
 
 class InMemoryTransactionStore : TransactionStore {
@@ -368,6 +370,30 @@ class ExpenseEngine(
 
     private fun update(id: String, change: (Transaction) -> Transaction): Transaction? =
         store.get(id)?.let(change)?.also(store::upsert)
+
+    /** Everything to put in a backup file. [ownerNames] come from the platform's secure settings. */
+    fun backupData(ownerNames: List<String>, nowMillis: Long) = com.chamansahu.kuberlekh.core.backup.BackupData(
+        createdAtMillis = nowMillis,
+        transactions = store.all(),
+        categoryRules = rules.all().toMap(),
+        payeeNames = rules.names().toMap(),
+        customCategories = rules.customCategories(),
+        ownerNames = ownerNames,
+    )
+
+    /**
+     * Replaces everything on this device with the backup (the app asks the user first).
+     * Owner names are applied too; the caller also saves them in its secure settings.
+     * Returns how many transactions were restored.
+     */
+    fun restoreBackup(d: com.chamansahu.kuberlekh.core.backup.BackupData): Int {
+        enricher.clear()
+        store.replaceAll(d.transactions.distinctBy { it.id })
+        rules.replaceAll(d.categoryRules, d.payeeNames, d.customCategories)
+        CategoryCatalog.setCustom(rules.customCategories())
+        setOwnerNames(d.ownerNames)
+        return store.all().size
+    }
 
     /** Wipes every transaction on this device. Settings asks the user to confirm first. */
     fun deleteAllData() {
