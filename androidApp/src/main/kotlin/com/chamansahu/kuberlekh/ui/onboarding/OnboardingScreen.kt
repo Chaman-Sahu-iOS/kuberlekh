@@ -77,9 +77,9 @@ fun OnboardingScreen(state: AppState, onFinish: () -> Unit) {
     var message by remember { mutableStateOf<String?>(null) }
     var confirmSkip by remember { mutableStateOf(false) }
 
-    // Skipping with no SMS and no notification access means nothing is logged automatically: say so plainly.
+    // Without SMS access, spends aren't logged automatically (payment apps don't notify for money you pay): say so plainly.
     fun skipSetup() {
-        if (state.smsAllowed() || state.notificationsAllowed()) onFinish() else confirmSkip = true
+        if (state.smsAllowed()) onFinish() else confirmSkip = true
     }
     if (confirmSkip) {
         AlertDialog(
@@ -87,8 +87,9 @@ fun OnboardingScreen(state: AppState, onFinish: () -> Unit) {
             title = { Text("Spends won't be tracked automatically") },
             text = {
                 Text(
-                    "Without access to bank SMS or payment app notifications, KuberLekh can't log your spends " +
-                        "on its own. You'll need to add every spend yourself with + (keypad or voice).\n\n" +
+                    "Without access to bank SMS, KuberLekh can't log your spends on its own (payment apps only " +
+                        "notify for money you receive). " +
+                        "You'll need to add every spend yourself with + (keypad or voice).\n\n" +
                         "You can turn on automatic tracking any time from Me.",
                 )
             },
@@ -145,7 +146,7 @@ fun OnboardingScreen(state: AppState, onFinish: () -> Unit) {
                     }
                     2 -> {
                         Title("Payment app notifications?")
-                        Body("Google Pay, PhonePe, Swiggy and similar apps say who you paid, which bank SMS often don't. Also works if you skipped SMS.")
+                        Body("Optional. When someone sends you money, PhonePe and similar apps show their name, which bank SMS often don't. These apps don't notify for payments you make, so spends come from bank SMS.")
                         Point("✅", "Only payment and shopping apps. WhatsApp, email and other apps are ignored.")
                         Point("⚙️", "Android opens its Notification access screen: turn on KuberLekh. If it says \"Restricted setting\", open the app's settings → ⋮ → Allow restricted settings.")
                         if (notifAllowed) Done("Notification access is on")
@@ -176,7 +177,7 @@ fun OnboardingScreen(state: AppState, onFinish: () -> Unit) {
                                 CaptureMode.FULL_AUTO -> "Full auto: bank SMS and payment apps are both read. Check To review now and then."
                                 CaptureMode.SMS_ONLY -> "SMS mode: bank alerts are logged automatically. Add cash with +."
                                 CaptureMode.NOTIFICATIONS_ONLY, CaptureMode.NOTIFICATIONS_AND_EMAIL ->
-                                    "Notifications mode: UPI and app payments are logged. Card swipes at shops may be missed; add them with +."
+                                    "Notifications mode: money you receive is logged, but payment apps don't notify for what you pay. Add spends with +, or allow SMS in Me for automatic tracking."
                                 CaptureMode.EMAIL_ONLY, CaptureMode.MANUAL ->
                                     "Manual mode: add spends with + by keypad or voice (\"200 sabzi cash\"). You can allow SMS any time in Me."
                             },

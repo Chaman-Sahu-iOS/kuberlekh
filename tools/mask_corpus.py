@@ -25,6 +25,8 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 RAW = ROOT / "corpus/raw"
 OUT = ROOT / "corpus/masked/messages.jsonl"
 OUT_NOTIF = ROOT / "corpus/masked/notifications.jsonl"
+# Masked notifications that were dropped, to check nothing useful was thrown away (git-ignored like the rest).
+OUT_NOTIF_DROPPED = ROOT / "corpus/masked/notifications-dropped.jsonl"
 
 # Same allowlist as AlertFilter.DEFAULT_NOTIFICATION_PACKAGES (shared/.../parse/AlertFilter.kt).
 NOTIF_PACKAGES = {
@@ -36,6 +38,8 @@ NOTIF_PACKAGES = {
 HEADER = re.compile(r"^[A-Z]{2}-[A-Z0-9]{3,9}(-[A-Z])?$", re.I)
 OTP = re.compile(r"\b(otp|one[\s-]?time\s+pass(word|code)|verification\s+code|passcode)\b", re.I)
 MONEY_VERB = re.compile(r"\b(spent|debited|credited|sent|paid|withdrawn|received|refund(ed)?|trf|transferred|purchase|payment of)\b", re.I)
+# Payment apps often say "Payment successful" or "₹200 to Ramesh" without a bank-style verb.
+NOTIF_MONEY = re.compile(r"(\b(successful(ly)?|payment|money|cashback|refund|upi)\b|(rs\.?|inr|₹)\s?\d)", re.I)
 PROMO = re.compile(r"\b(pre[\s-]?approved|apply now|offer|win|loan of|limit (increase|enhance)|t&c|click here|upgrade now|exclusive)\b", re.I)
 CURRENCY_BEFORE = re.compile(r"(rs\.?|inr|₹)\s*$", re.I)
 
@@ -65,7 +69,7 @@ def keep(sender: str, body: str, source: str = "SMS"):
         if sender.strip() not in NOTIF_PACKAGES: return "not_allowlisted_app"
     elif not HEADER.match(sender.strip()): return "chat_or_unknown_sender"
     if OTP.search(body): return "otp"
-    if not MONEY_VERB.search(body): return "not_money"
+    if not MONEY_VERB.search(body) and not (source == "NOTIFICATION" and NOTIF_MONEY.search(body)): return "not_money"
     if PROMO.search(body) and not re.search(r"(rs\.?|inr|₹)\s?\d", body, re.I): return "promo"
     return None
 
@@ -92,7 +96,12 @@ def read_txt(path):
     for line in pathlib.Path(path).read_text(encoding="utf-8", errors="replace").splitlines():
         if "|" not in line: continue
         sender, body = line.split("|", 1)
-        yield sender.strip(), body.strip(), 0
+        # Newer samples: "package | postedAtMillis | text"; older ones have no time.
+        when, rest = (body.split("|", 1) + [""])[:2]
+        if when.strip().isdigit() and rest:
+            yield sender.strip(), rest.strip(), int(when.strip())
+        else:
+            yield sender.strip(), body.strip(), 0
 
 def read_any(path):
     p = str(path)
@@ -111,10 +120,16 @@ def main():
         sys.exit("Put SMS exports (.xml, .adb.txt, .txt) or notification samples (.notif.txt) in corpus/raw/ first.")
     out = {"SMS": [], "NOTIFICATION": []}
     dropped, seen = {}, set()
+    per_app, notif_dropped = {}, []
     for f in files:
         source = "NOTIFICATION" if f.endswith(".notif.txt") else "SMS"
         for sender, body, date in read_any(f):
             reason = keep(sender, body, source)
+            if source == "NOTIFICATION":
+                k = (sender.strip(), "dropped" if reason else "kept")
+                per_app[k] = per_app.get(k, 0) + 1
+                if reason and reason != "not_allowlisted_app":
+                    notif_dropped.append({"sender": sender.strip(), "reason": reason, "receivedAt": date, "text": mask(body)})
             if reason:
                 dropped[reason] = dropped.get(reason, 0) + 1
                 continue
@@ -130,6 +145,10 @@ def main():
         write_jsonl(OUT, out["SMS"], "SMS money messages")
     if any(f.endswith(".notif.txt") for f in files):
         write_jsonl(OUT_NOTIF, out["NOTIFICATION"], "notifications")
+        write_jsonl(OUT_NOTIF_DROPPED, notif_dropped, "dropped notifications (for checking)")
+        print("per app (kept / dropped):")
+        for app in sorted({a for a, _ in per_app}):
+            print(f"  {app}: {per_app.get((app, 'kept'), 0)} / {per_app.get((app, 'dropped'), 0)}")
     print("dropped:", dropped)
     print("Next: python3 tools/validate_templates.py corpus/masked/<file>.jsonl")
     print("SECURITY: now delete the files in corpus/raw/.")
