@@ -69,12 +69,11 @@ class EditTest {
         assertEquals(TestData.T0 - 24 * H, c.occurredAtMillis)
     }
 
-    @Test fun deleteOnlyOwnEntries() {
+    @Test fun deleteOwnEntry() {
         val e = ExpenseEngine()
         val bank = (e.ingest(sbiTo("SAGAR STORES", 60, 1)) as IngestResult.Created).transaction
         val cash = e.addManual(Money(15_000), "Auto", PaymentMode.CASH, TestData.T0)
-        assertFalse(e.deleteManual(bank.id))
-        assertTrue(e.deleteManual(cash.id))
+        assertEquals(cash.id, e.delete(cash.id)?.id)
         assertEquals(listOf(bank.id), e.transactions().map { it.id })
     }
 

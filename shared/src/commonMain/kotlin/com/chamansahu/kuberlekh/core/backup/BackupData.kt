@@ -17,6 +17,8 @@ data class BackupData(
     val customCategories: List<CategoryInfo>,
     /** Names on the user's bank accounts (for own-transfer detection). */
     val ownerNames: List<String>,
+    /** Message ids of transactions the user deleted (so re-importing SMS doesn't bring them back). */
+    val deletedEventIds: List<String> = emptyList(),
 )
 
 /** What went wrong reading or writing a backup; [message] is shown to the user as is. */

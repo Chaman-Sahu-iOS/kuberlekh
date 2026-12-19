@@ -44,6 +44,7 @@ object BackupJson {
             d.customCategories.forEach { c -> add(buildJsonObject { put("id", c.id); put("name", c.short); put("group", c.group) }) }
         })
         put("ownerNames", JsonArray(d.ownerNames.map { JsonPrimitive(it) }))
+        put("deletedEventIds", JsonArray(d.deletedEventIds.map { JsonPrimitive(it) }))
     }.toString()
 
     /** Throws [BackupException] if this isn't a backup this version understands. */
@@ -68,6 +69,7 @@ object BackupJson {
                     CategoryCatalog.customInfo(id, CategoryCatalog.cleanName(name).take(CategoryCatalog.MAX_NAME_LENGTH), o.str("group") ?: "other")
                 }.take(CategoryCatalog.MAX_CUSTOM),
                 ownerNames = root.arr("ownerNames").mapNotNull { (it as? JsonPrimitive)?.contentOrNullSafe() },
+                deletedEventIds = root.arr("deletedEventIds").mapNotNull { (it as? JsonPrimitive)?.contentOrNullSafe() },
             )
         }.getOrElse { throw BackupException(BackupException.Reason.DAMAGED, "This backup file is damaged.") }
     }
