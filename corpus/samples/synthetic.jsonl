@@ -19,3 +19,6 @@
 {"id":"s16","source":"SMS","sender":"AX-ICICIT","text":"Payment of Rs 1,116.56 has been received on your ICICI Bank Credit Card XX5555 through Bharat Bill Payment System on 26-OCT-26.","expect":{"template":"icici.cc.payment","amount":111656,"account":"5555"}}
 {"id":"s17","source":"SMS","sender":"VM-HDFCBN","text":"Sent Rs.500.00\nFrom HDFC Bank A/C *6666\nTo ASHA STORES\nOn 30/10/26\nRef 400000000003\nNot You?","expect":{"template":"hdfc.upi.sent","amount":50000,"account":"6666","counterparty":"ASHA STORES","reference":"400000000003"}}
 {"id":"d4","source":"SMS","sender":"JM-PHONPE","text":"MYJIO has requested money from you on PhonePe.Rs.197 will be debited from your account on approving the request","expect":{"drop":"INFORMATIONAL"}}
+{"id":"s22","source":"NOTIFICATION","sender":"com.phonepe.app","text":"Ravi Kumar: Ravi Kumar · sent ₹100 to you.","expect":{"template":"phonepe.received.notification","amount":10000,"counterparty":"Ravi Kumar"}}
+{"id":"s23","source":"NOTIFICATION","sender":"com.phonepe.app","text":"Sent ₹250 to Meena Stores.","expect":{"template":"phonepe.paid.notification","amount":25000,"counterparty":"Meena Stores"}}
+{"id":"s24","source":"NOTIFICATION","sender":"com.google.android.apps.nbu.paisa.user","text":"Ravi Kumar paid ₹60 to you","expect":null}

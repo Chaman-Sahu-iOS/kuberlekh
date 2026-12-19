@@ -48,7 +48,7 @@ class PaymentNotificationListener : NotificationListenerService() {
         val context = applicationContext
         val event = RawEvent("ntf-${sbn.postTime}-${sbn.key.hashCode()}", SourceType.NOTIFICATION, pkg, text, sbn.postTime)
         thread(name = "ntf-ingest") {
-            NotificationSamples.record(context, pkg, text)
+            NotificationSamples.record(context, pkg, text, sbn.postTime)
             context.engineHost.write { it.ingest(event) }
         }
     }

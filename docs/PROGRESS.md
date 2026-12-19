@@ -60,6 +60,13 @@ Working rules: security at every step (`docs/SECURITY.md`); no permission before
 
 ## Log (newest first)
 
+### 20 Dec 2026 (notification samples checked)
+- Branch `feature/notif-templates`. 110 real notifications from Chaman's phone (2+ days): GPay/PhonePe/Paytm **do not notify for payments you make**; only money received ("<name>: <name> · sent ₹X to you."). Everything else was ads, loan offers, statements, delivery status. Decision: spends come from bank SMS; notifications are optional and only add the sender's name for money received.
+- Bug fixed: `phonepe.paid.notification` matched "sent ₹X to you" (regex is case-insensitive) and logged money received as a spend. Paid templates now refuse "to you"; new `phonepe.received.notification` (CREDIT/INCOME, verified on the real sample). Ads with amounts confirmed not parsed. 128 core tests pass.
+- Onboarding/Settings copy now says notifications don't log spends; skipping setup without SMS shows the "add manually" warning even if notifications are on.
+- `mask_corpus.py`: keeps notifications with "successful/payment/UPI/₹amount", prints per-app counts, writes masked dropped ones to `corpus/masked/notifications-dropped.jsonl` (git-ignored). Sample collector now records post time (`package | time | text`).
+- iPhone note: same finding applies; bank SMS (Shortcuts automation) is the backbone there too.
+
 ### 17 Dec 2026 (backup & export)
 - Branch `feature/backup` (on top of `feature/custom-categories`). Settings → **Backup & export**: Save backup (password twice → file picker → `KuberLekh-YYYY-MM-DD.klbackup`), Restore from backup (pick file → password → replaces everything after a warning), Export spreadsheet (CSV, with "not locked" warning).
 - Shared `backup/`: `BackupData`, `BackupJson` (format v1; unknown values skip one transaction, newer version refused), `BackupFile` (encrypted container, see SECURITY.md), `CsvExport` (UTF-8 BOM, formula-injection safe). Engine `backupData()` / `restoreBackup()`; stores got `replaceAll` (one DB transaction in SQL). Android `AndroidBackupCrypto` (PBKDF2 + AES-GCM). 125 core tests pass.

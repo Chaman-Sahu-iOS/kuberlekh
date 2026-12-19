@@ -228,9 +228,9 @@ fun SettingsScreen(state: AppState, contentPadding: PaddingValues, onBack: () ->
                 Text("Payment app notifications", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 if (!notifAllowed) {
                     Text(
-                        "Adds the person or restaurant name from Google Pay, PhonePe, Paytm, Swiggy, Zepto and similar " +
-                            "apps, and logs spends when SMS access is off. Only these payment apps are read; chats and " +
-                            "other apps are ignored. Nothing leaves the phone.",
+                        "Optional. Adds the sender's name when someone sends you money through PhonePe, Google Pay or " +
+                            "similar apps. These apps don't notify for payments you make, so spends come from bank SMS. " +
+                            "Only payment and shopping apps are read; chats and other apps are ignored. Nothing leaves the phone.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -251,7 +251,7 @@ fun SettingsScreen(state: AppState, contentPadding: PaddingValues, onBack: () ->
                     }) { Text("Open app settings") }
                 } else {
                     Text(
-                        "On · payment notifications are matched with your bank alerts",
+                        "On · money-received notifications are matched with your bank alerts",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.primary,
                     )
