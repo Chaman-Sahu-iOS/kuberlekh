@@ -1,5 +1,8 @@
 package com.chamansahu.kuberlekh.ui.activity
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.material3.IconButton
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -46,7 +49,7 @@ fun NoPayeeGroupCard(list: List<Transaction>, state: AppState, onOpen: (String) 
     SectionCard {
         Text("${list.size} payments without a name", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
         Text(
-            "The bank SMS doesn't say who was paid. Tap one to pick what it was for, or leave them uncategorised. " +
+            "The bank SMS doesn't say who was paid. Tap one to pick what it was for (› opens its details), or leave them uncategorised. " +
                 "They're counted as spending either way.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary,
         )
@@ -62,6 +65,7 @@ fun NoPayeeGroupCard(list: List<Transaction>, state: AppState, onOpen: (String) 
                     Text(sourceLine(t), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                 }
                 Text(t.myShare.format(), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                OpenDetails { onOpen(t.id) }
             }
             if (open == t.id) {
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -70,7 +74,7 @@ fun NoPayeeGroupCard(list: List<Transaction>, state: AppState, onOpen: (String) 
                         FilterChip(selected = false, onClick = { state.confirmWithCategory(t.id, id); open = null },
                             label = { Text(info.short) }, leadingIcon = { Dot(AppColors.group(info.group)) })
                     }
-                    AssistChip(onClick = { onOpen(t.id) }, label = { Text("More…") })
+                    AssistChip(onClick = { onOpen(t.id) }, label = { Text("All categories & details") })
                     AssistChip(onClick = { state.ignore(t.id); open = null }, label = { Text("Not a spend") })
                 }
             }
@@ -84,17 +88,18 @@ fun NoPayeeGroupCard(list: List<Transaction>, state: AppState, onOpen: (String) 
 /** Several "money received" cards → one card: Keep / Delete per row, or Keep all (learns each payer). */
 @Composable
 fun ReceivedGroupCard(list: List<Transaction>, state: AppState, onOpen: (String) -> Unit) {
+    var open by remember { mutableStateOf<String?>(null) }
     SectionCard {
         Text("${list.size} money received", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
         Text(
-            "Never counted as spending. Keep the ones you want in KuberLekh; once you keep money from someone, " +
-                "their next payments are kept automatically.",
+            "Never counted as spending. Tap one to pick what it was (salary, from friends…), or just Keep. " +
+                "Once you keep money from someone, their next payments are kept automatically.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary,
         )
         list.forEach { t ->
             HorizontalDivider()
             Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f).clickable { onOpen(t.id) }) {
+                Column(Modifier.weight(1f).clickable { open = if (open == t.id) null else t.id }) {
                     Text(if (t.merchant.isNullOrBlank()) "Someone" else prettyMerchant(t.merchant), style = MaterialTheme.typography.bodyMedium, maxLines = 1)
                     Text("${dayOf(t.occurredAtMillis)} · ${sourceLine(t)}", style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
@@ -102,8 +107,29 @@ fun ReceivedGroupCard(list: List<Transaction>, state: AppState, onOpen: (String)
                 Text("+" + t.myShare.format(), color = AppColors.good, fontWeight = FontWeight.SemiBold)
                 TextButton(onClick = { state.delete(t.id) }) { Text("Delete") }
                 TextButton(onClick = { state.keepReceived(t.id) }) { Text("Keep") }
+                OpenDetails { onOpen(t.id) }
             }
+            if (open == t.id) MoneyInChips(t.categoryId) { state.keepReceived(t.id, it); open = null }
         }
         OutlinedButton(onClick = { state.keepAll(list.map { it.id }) }, modifier = Modifier.fillMaxWidth()) { Text("Keep all") }
+    }
+}
+
+/** One-tap "Money in" categories (salary, from friends…); picking one keeps it and learns the payer. */
+@Composable
+fun MoneyInChips(selected: String?, onPick: (String) -> Unit) {
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        CategoryCatalog.moneyIn.forEach { c ->
+            FilterChip(selected = c.id == selected, onClick = { onPick(c.id) },
+                label = { Text(c.short) }, leadingIcon = { Dot(AppColors.group(c.group)) })
+        }
+    }
+}
+
+/** "›" at the end of a row: opens the transaction's details page (tapping the row itself shows quick choices). */
+@Composable
+private fun OpenDetails(onClick: () -> Unit) {
+    IconButton(onClick = onClick, modifier = Modifier.semantics { contentDescription = "Open details" }) {
+        Text("›", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

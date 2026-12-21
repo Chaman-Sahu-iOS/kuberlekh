@@ -1,5 +1,6 @@
 package com.chamansahu.kuberlekh.ui
 
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -48,6 +49,7 @@ fun KuberLekhApp(state: AppState) {
     var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var openTxnId by rememberSaveable { mutableStateOf<String?>(null) }
+    val tabStates = rememberSaveableStateHolder()
     val version = state.version
     val reviewCount = remember(version) { state.toReview().size }
 
@@ -113,6 +115,8 @@ fun KuberLekhApp(state: AppState) {
             }
         },
     ) { padding ->
+        // Each tab keeps its own scroll position, open sections and filters while the detail page
+        // or Settings is on top (and when switching tabs), so Back returns to the same place.
         openTxnId?.let { id ->
             TransactionDetailScreen(state, id, padding, onClose = { openTxnId = null })
             return@Scaffold
@@ -121,7 +125,7 @@ fun KuberLekhApp(state: AppState) {
             SettingsScreen(state, padding, onBack = { showSettings = false })
             return@Scaffold
         }
-        when (tab) {
+        tabStates.SaveableStateProvider(tab.name) { when (tab) {
             Tab.HOME -> HomeScreen(
                 state, padding,
                 onOpenReview = { tab = Tab.ACTIVITY },
@@ -133,6 +137,6 @@ fun KuberLekhApp(state: AppState) {
             Tab.ADD -> AddScreen(state, padding, onDone = { tab = Tab.HOME })
             Tab.SPLIT -> SplitScreen(padding)
             Tab.INSIGHTS -> InsightsScreen(state, padding, onOpen = { openTxnId = it })
-        }
+        } }
     }
 }

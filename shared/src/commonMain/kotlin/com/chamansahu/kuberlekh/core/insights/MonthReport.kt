@@ -1,6 +1,8 @@
 package com.chamansahu.kuberlekh.core.insights
 
+import com.chamansahu.kuberlekh.core.categorize.Categories
 import com.chamansahu.kuberlekh.core.categorize.CategoryCatalog
+import com.chamansahu.kuberlekh.core.model.Direction
 import com.chamansahu.kuberlekh.core.model.Money
 import com.chamansahu.kuberlekh.core.model.PaymentMode
 import com.chamansahu.kuberlekh.core.model.Transaction
@@ -43,6 +45,10 @@ data class MonthReport(
     val byMode: List<ModeLine>,
     /** Average spend per day so far (current month) or per day of the month (past months). */
     val perDay: Money,
+    /** Money that came in (not refunds), by "Money in" category; never part of [total]. */
+    val moneyIn: List<CategoryLine> = emptyList(),
+    /** Money in from others (excludes your own accounts and card bill payments). */
+    val moneyInTotal: Money = Money.ZERO,
 ) {
     val change: Money get() = total - previousTotal
 }
@@ -112,6 +118,16 @@ object MonthInsights {
             .map { (label, list) -> ModeLine(label, sum(list), list.size) }
             .sortedByDescending { it.total }
 
+        val credits = txns.filter {
+            it.status != TxnStatus.IGNORED && it.direction == Direction.CREDIT && it.kind != TxnKind.REFUND &&
+                it.occurredAtMillis in from until until
+        }
+        fun add(list: List<Transaction>) = list.fold(Money.ZERO) { a, t -> a + t.myShare }
+        val moneyIn = credits.groupBy { it.categoryId }
+            .map { (c, l) -> CategoryLine(c, if (c == null) "Not sorted yet" else CategoryCatalog.info(c).short, add(l)) }
+            .sortedByDescending { it.total }
+        val moneyInTotal = add(credits.filter { it.categoryId != Categories.IN_OWN && it.categoryId != Categories.IN_CARD && it.kind == TxnKind.INCOME })
+
         val total = sum(inMonth)
         val daysCounted = if (isCurrent) today.day else days
         return MonthReport(
@@ -127,6 +143,8 @@ object MonthInsights {
             topMerchants = merchants,
             byMode = modes,
             perDay = Money(total.paise / daysCounted.coerceAtLeast(1)),
+            moneyIn = moneyIn,
+            moneyInTotal = moneyInTotal,
         )
     }
 

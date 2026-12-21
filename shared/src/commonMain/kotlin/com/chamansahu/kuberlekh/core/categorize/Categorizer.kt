@@ -23,6 +23,17 @@ object Categories {
     const val BILLS_INSURANCE = "bills.insurance"
     const val EDUCATION = "education.fees"
     const val TRAVEL = "travel.trips"
+
+    // Money in (credits that aren't refunds). Never part of spending.
+    const val IN_PEOPLE = "income.people"
+    const val IN_SALARY = "income.salary"
+    const val IN_ALLOWANCE = "income.allowance"
+    const val IN_INTEREST = "income.interest"
+    const val IN_CASHBACK = "income.cashback"
+    const val IN_INVESTMENT = "income.investment"
+    const val IN_OWN = "income.own_transfer"
+    const val IN_CARD = "income.card_payment"
+    const val IN_OTHER = "income.other"
 }
 
 data class UserRule(val pattern: Regex, val categoryId: String)

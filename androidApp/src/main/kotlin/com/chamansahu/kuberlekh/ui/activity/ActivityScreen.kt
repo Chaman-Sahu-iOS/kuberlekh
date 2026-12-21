@@ -61,7 +61,8 @@ fun ActivityScreen(state: AppState, contentPadding: PaddingValues, onOpen: (Stri
     val olderCount = remember(version) { state.olderToReviewCount() }
     val all = remember(version) { state.transactions().filter { it.status != TxnStatus.IGNORED } }
     val byDay = remember(all) { all.groupBy { dayOf(it.occurredAtMillis) } }
-    var filter by remember { mutableStateOf(TransactionFilter()) }
+    // Kept in AppState so a search survives opening a transaction and coming back.
+    var filter by state::activityFilter
     val current = remember { state.currentYearMonth() }
     val results = remember(version, filter) { if (filter.isActive) state.search(filter) else null }
 
@@ -181,6 +182,7 @@ private fun ReviewCard(t: Transaction, state: AppState, onOpen: (String) -> Unit
         // Money someone sent you: no category, just keep it or delete it (Undo on the snackbar).
         if (reason == ReviewReason.MONEY_RECEIVED) {
             Text(reasonText(reason, t), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+            MoneyInChips(t.categoryId) { state.keepReceived(t.id, it) }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { state.delete(t.id) }, modifier = Modifier.weight(1f)) { Text("Delete") }
                 Button(onClick = { state.keepReceived(t.id) }, modifier = Modifier.weight(1f)) { Text("Keep") }
