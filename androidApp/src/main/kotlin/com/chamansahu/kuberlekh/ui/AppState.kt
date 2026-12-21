@@ -96,7 +96,7 @@ class AppState(
     /** Marks older unreviewed spends as reviewed (they keep their category, or stay Uncategorised). */
     fun acceptOlder() {
         val n = host.write { it.acceptOlder(now()) }
-        notice = "Marked $n older spends as reviewed. You can still change any of them from Activity."
+        notice = "Marked $n older items as reviewed. You can still change any of them from Activity."
     }
 
     /** Shown at the top of Activity after the user teaches a category. */

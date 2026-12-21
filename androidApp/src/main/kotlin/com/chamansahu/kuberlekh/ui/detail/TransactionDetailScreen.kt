@@ -79,7 +79,8 @@ fun TransactionDetailScreen(state: AppState, id: String, contentPadding: Padding
 
     var name by remember(id) { mutableStateOf(prettyMerchant(t.merchant).takeIf { t.merchant != null } ?: "") }
     var rememberName by remember(id) { mutableStateOf(true) }
-    var categoryId by remember(id) { mutableStateOf(t.categoryId) }
+    // Re-read when the type changes (Not a refund / Count as a spend switch between spend and money-in categories).
+    var categoryId by remember(id, t.kind) { mutableStateOf(t.categoryId) }
     var note by remember(id) { mutableStateOf(t.note ?: "") }
     var amountText by remember(id) { mutableStateOf(AmountKeypad.fromMoney(t.amount)) }
     var whenMillis by remember(id) { mutableStateOf(t.occurredAtMillis) }
