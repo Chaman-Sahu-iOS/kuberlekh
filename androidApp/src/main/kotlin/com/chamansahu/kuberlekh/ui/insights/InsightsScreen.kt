@@ -56,6 +56,8 @@ fun InsightsScreen(state: AppState, contentPadding: PaddingValues, onOpen: (Stri
     val r = remember(version, year, month) { state.monthReport(year, month) }
     var openGroup by rememberSaveable(year, month) { mutableStateOf<String?>(null) }
     var openMerchant by rememberSaveable(year, month) { mutableStateOf<String?>(null) }
+    // A category line (spending or money in) opened to show its entries.
+    var openLine by rememberSaveable(year, month) { mutableStateOf<String?>(null) }
 
     fun shift(by: Int) {
         val idx = year * 12 + (month - 1) + by
@@ -121,15 +123,21 @@ fun InsightsScreen(state: AppState, contentPadding: PaddingValues, onOpen: (Stri
                         }
                         if (openGroup == g.group) {
                             g.categories.forEach { c ->
-                                Row(Modifier.padding(start = 18.dp)) {
-                                    Text(c.name, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                                val key = "s:" + (c.categoryId ?: "none")
+                                Row(Modifier.fillMaxWidth().clickable { openLine = if (openLine == key) null else key }.padding(start = 18.dp, top = 4.dp, bottom = 4.dp)) {
+                                    Text(c.name + "  ·  ${c.transactionIds.size}", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                                     Text(c.total.format(), style = MaterialTheme.typography.bodySmall)
+                                }
+                                if (openLine == key) {
+                                    c.transactionIds.mapNotNull { state.transaction(it) }.forEach { t ->
+                                        TransactionRow(t, "${dayOf(t.occurredAtMillis)} · ${sourceLine(t)}", Modifier.clickable { onOpen(t.id) })
+                                    }
                                 }
                             }
                         }
                     }
                 }
-                if (r.groups.isNotEmpty()) Hint("Tap a row for the categories inside.")
+                if (r.groups.isNotEmpty()) Hint("Tap a row for the categories inside, then a category to see its entries.")
             }
         }
 
@@ -185,18 +193,25 @@ fun InsightsScreen(state: AppState, contentPadding: PaddingValues, onOpen: (Stri
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 val max = (r.moneyIn.maxOfOrNull { it.total.paise } ?: 1L).coerceAtLeast(1L)
                 r.moneyIn.forEach { c ->
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    val key = "m:" + (c.categoryId ?: "none")
+                    Column(Modifier.fillMaxWidth().clickable { openLine = if (openLine == key) null else key }, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row {
-                            Text(c.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                            Text(c.name + "  ·  ${c.transactionIds.size}", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                             Text("+" + c.total.format(), fontWeight = FontWeight.SemiBold, color = AppColors.good)
                         }
                         Bar(c.total.paise.toFloat() / max, AppColors.good)
+                        if (openLine == key) {
+                            c.transactionIds.mapNotNull { state.transaction(it) }.forEach { t ->
+                                TransactionRow(t, "${dayOf(t.occurredAtMillis)} · ${sourceLine(t)}", Modifier.clickable { onOpen(t.id) })
+                            }
+                        }
                     }
                 }
+                Hint("Tap a line to see each entry; \"Not sorted yet\" ones can be sorted from their details.")
             }
         }
         item {
-            Hint("Transfers between your accounts, investments, card bill payments and money received are not counted as spending. Refunds reduce it.")
+            Hint("Only spends count. Refunds from shops reduce spending. Money received, transfers between your accounts, investments and card bill payments are never counted.")
         }
     }
 }

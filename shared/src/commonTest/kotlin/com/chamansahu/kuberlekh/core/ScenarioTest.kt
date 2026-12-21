@@ -82,6 +82,7 @@ class ScenarioTest {
         val d = com.chamansahu.kuberlekh.core.insights.CalendarMath.localDate(TestData.T0, 330)
         val r = com.chamansahu.kuberlekh.core.insights.MonthInsights.report(e.transactions(), d.year, d.month, TestData.T0 + 1, 330)
         assertEquals("Not sorted yet", r.moneyIn.single().name)
+        assertEquals(listOf("old"), r.moneyIn.single().transactionIds) // tap the line in Insights to see it
     }
 
     @Test fun deletedMoneyReceivedStaysDeletedOnReimport() {
