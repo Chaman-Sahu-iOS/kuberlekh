@@ -34,13 +34,26 @@ object CategoryCatalog {
         CategoryInfo(Categories.GIFTS_DONATIONS, "Gifts and donations", "gifts", "Gifts & donations"),
         CategoryInfo(Categories.INVESTMENTS, "Money › Investments", "money", "Investments"),
         CategoryInfo(UNCATEGORISED, "Uncategorised", "other"),
+        // Money in: for credits only; never part of spending.
+        CategoryInfo(Categories.IN_PEOPLE, "Money in › From friends & family", INCOME_GROUP, "From friends & family"),
+        CategoryInfo(Categories.IN_SALARY, "Money in › Salary", INCOME_GROUP, "Salary"),
+        CategoryInfo(Categories.IN_ALLOWANCE, "Money in › Meal card & allowances", INCOME_GROUP, "Meal card & allowances"),
+        CategoryInfo(Categories.IN_INTEREST, "Money in › Interest & dividends", INCOME_GROUP, "Interest & dividends"),
+        CategoryInfo(Categories.IN_CASHBACK, "Money in › Cashback & rewards", INCOME_GROUP, "Cashback & rewards"),
+        CategoryInfo(Categories.IN_INVESTMENT, "Money in › Investment returns", INCOME_GROUP, "Investment returns"),
+        CategoryInfo(Categories.IN_OWN, "Money in › From your own account", INCOME_GROUP, "From your own account"),
+        CategoryInfo(Categories.IN_CARD, "Money in › Card bill paid", INCOME_GROUP, "Card bill paid"),
+        CategoryInfo(Categories.IN_OTHER, "Money in › Other", INCOME_GROUP, "Other money in"),
     )
+
+    /** Group of the "money in" categories (credits). Spend pickers never show it. */
+    const val INCOME_GROUP = "income"
 
     val groupNames = mapOf(
         "food" to "Food", "groceries" to "Groceries", "shopping" to "Shopping", "transport" to "Transport",
         "entertainment" to "Entertainment", "bills" to "Bills", "health" to "Health", "home" to "Home",
         "personal" to "Personal", "gifts" to "Gifts", "money" to "Money", "education" to "Education",
-        "travel" to "Travel", "other" to "Other",
+        "travel" to "Travel", "other" to "Other", INCOME_GROUP to "Money in",
     )
 
     const val CUSTOM_PREFIX = "custom."
@@ -53,9 +66,16 @@ object CategoryCatalog {
     @kotlin.concurrent.Volatile
     private var custom: List<CategoryInfo> = emptyList()
 
-    /** Built-in categories, then the user's own, with Uncategorised last. */
+    /** Spending categories: built-in, then the user's own, with Uncategorised last. */
     val all: List<CategoryInfo>
-        get() = builtIn.filter { it.id != UNCATEGORISED } + custom + builtInById.getValue(UNCATEGORISED)
+        get() = builtIn.filter { it.id != UNCATEGORISED && it.group != INCOME_GROUP } +
+            custom.filter { it.group != INCOME_GROUP } + builtInById.getValue(UNCATEGORISED)
+
+    /** Categories for money coming in (not refunds): built-in, then the user's own "Money in" ones. */
+    val moneyIn: List<CategoryInfo>
+        get() = builtIn.filter { it.group == INCOME_GROUP } + custom.filter { it.group == INCOME_GROUP }
+
+    fun isMoneyIn(id: String?): Boolean = id != null && info(id).group == INCOME_GROUP
 
     val customCategories: List<CategoryInfo> get() = custom
 
@@ -77,7 +97,7 @@ object CategoryCatalog {
             n.isEmpty() -> "Type a name"
             n.length > MAX_NAME_LENGTH -> "Keep it under $MAX_NAME_LENGTH letters"
             custom.size >= MAX_CUSTOM -> "You can have up to $MAX_CUSTOM of your own categories"
-            all.any { it.short.equals(n, ignoreCase = true) || it.name.equals(n, ignoreCase = true) } -> "\"$n\" already exists"
+            (all + moneyIn).any { it.short.equals(n, ignoreCase = true) || it.name.equals(n, ignoreCase = true) } -> "\"$n\" already exists"
             else -> null
         }
     }

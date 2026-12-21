@@ -49,6 +49,7 @@ object AppColors {
         "money" -> Color(0xFF4A6FA5)
         "education" -> Color(0xFF6B8E23)
         "travel" -> Color(0xFF1E88A8)
+        "income" -> Color(0xFF17865A) // money in: same green as "+"
         else -> Color(0xFF8891A5)
     }
 }

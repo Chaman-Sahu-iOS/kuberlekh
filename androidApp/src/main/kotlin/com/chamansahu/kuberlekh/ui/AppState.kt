@@ -45,6 +45,9 @@ class AppState(
     var version by mutableIntStateOf(0)
         private set
 
+    /** Activity's search and filters, kept while a transaction's detail page is open. */
+    var activityFilter by mutableStateOf(com.chamansahu.kuberlekh.core.insights.TransactionFilter())
+
     /** Text for the SMS card in Settings ("Importing… 400", "Imported 1,992 bank alerts"). */
     var smsStatus by mutableStateOf<String?>(null)
         private set
@@ -104,6 +107,18 @@ class AppState(
 
     fun confirm(id: String) { host.write { it.confirm(id) } }
 
+    /** "Not a refund" / "Count as a spend" on the detail screen; remembered for the payee. */
+    fun changeKind(id: String, kind: com.chamansahu.kuberlekh.core.model.TxnKind) {
+        val ok = host.write { it.changeKind(id, kind) }
+        if (!ok) return
+        notice = when (kind) {
+            com.chamansahu.kuberlekh.core.model.TxnKind.INCOME -> "Now money received: it no longer reduces your spending. Next time from this payee too."
+            com.chamansahu.kuberlekh.core.model.TxnKind.REFUND -> "Now a refund: it reduces your spending."
+            com.chamansahu.kuberlekh.core.model.TxnKind.SPEND -> "Now counted as a spend. Next time to this payee too."
+            else -> "Saved."
+        }
+    }
+
     /** "Leave all uncategorised": marks them reviewed; still counted as spending. */
     fun confirmAll(ids: List<String>) {
         host.write { e -> ids.forEach { e.confirm(it) } }
@@ -117,9 +132,9 @@ class AppState(
     }
 
     /** "Keep" on a money-received card; later money from the same person is kept without a card. */
-    fun keepReceived(id: String) {
+    fun keepReceived(id: String, categoryId: String? = null) {
         val name = transaction(id)?.merchant?.let { com.chamansahu.kuberlekh.ui.prettyMerchant(it) }
-        val others = host.write { it.keepReceived(id) }
+        val others = host.write { it.keepReceived(id, categoryId) }
         notice = when {
             name == null -> "Kept."
             others > 0 -> "Kept, plus $others more from $name. Future money from $name is kept automatically."
