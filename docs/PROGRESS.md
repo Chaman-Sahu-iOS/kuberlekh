@@ -10,37 +10,42 @@ Update it at the end of every working session (newest entry on top of the log).
 - Visual blueprint (screens, flows, data flow, security): https://claude.ai/artifact/PhTDtfkLN62K6aKwxKiicN
 - Security rules: `docs/SECURITY.md` · Decisions: `docs/DECISIONS.md`
 
-## Where we are
+## Where we are (updated 21 Dec 2026)
 
-**Phase 0 (foundations), week 1.** Core engine, templates, tools and the Android shell exist. **Gate 1 passed:** 99.9% of bank/card/wallet transaction SMS in Chaman's real data parse correctly, 0 wrong. Own-account transfers are detected.
+**Android base phase is complete and on `main`** (PR #22 merged `feature/delete-any`, which carries custom-categories → backup → notif-templates → delete-any). Anyone can install it and track spends automatically from bank SMS, or manually. **Gate 1 passed:** 99.9% of bank/card/wallet SMS in Chaman's real data parse correctly, 0 wrong. Debit/credit audit on the full masked corpus: 0 contradictions.
 
 | Area | Status |
 | --- | --- |
-| Shared KMP core (filter, parser, matcher, categorizer, modes, masking, insights, demo data, ignore rules) | Done, 84 tests passing |
-| Parser templates (`parser-templates/v1/templates.json`) | 109 templates (102 verified on real SMS; 37 are merchant `enrich` templates) + 48 ignore rules |
-| Corpus tools (`tools/mask_corpus.py`, `validate_templates.py`, `gen_bundled_templates.py`) | Done; mask reads `.xml`, `.adb.txt`, `.txt` |
-| Android app shell (tabs, Home, Activity + To review, Insights v1, Split + Add placeholders) | Built on Chaman's Mac, running on emulator |
-| iOS app | Starter only (`iosApp/project.yml` + SwiftUI demo screen); not built yet |
-| Encrypted storage (SQLDelight + SQLCipher) | Android done on `feature/encrypted-storage`; iOS driver to do |
-| Real capture | Android SMS (import + live) done; payment-app notifications on `feature/notifications`; iOS Shortcuts to do |
+| Shared KMP core (filter, parser, matcher, enricher, categorizer, learning, self-transfer, insights, search, backup, money roles) | Done, **146 core tests** passing |
+| Parser templates (`parser-templates/v1/templates.json`) | 110 templates (103 verified on real SMS; 30 merchant `enrich`) + 48 ignore rules |
+| Encrypted storage (SQLDelight + SQLCipher, Keystore-wrapped key) | Android done; schema **v7** (`1.sqm`–`6.sqm`): txn, category_rule, pending_alert, merchant_alias, custom_category, deleted_event |
+| Capture | Android bank SMS (6-month import + live) = source of spends and credits. Payment-app notifications optional: only "money received" (PhonePe template); apps don't notify for outgoing payments |
+| To review | Spends needing a category, possible duplicates, merchant-only payments, money received (Keep / Delete / money-in chips). Same-kind cards grouped ("N payments without a name", "N money received"), › opens details. Learning only, never guessing |
+| Spending rules | Only spends count; only shop/app refunds and reversals reduce spending. Money from people, salary, interest, own transfers, investment money back, card bills never touch "spent". Lists: spends plain, money in green "+", not-counted grey with a tag |
+| Categories | Spend categories + user's own; separate **Money in** group for credits (friends & family, salary, meal card, interest, cashback, investment returns, own account, card bill paid, other + user's own). Learned per payee/payer, separately for paying and receiving |
+| Screens | Home, Activity (review, search + filters, keeps scroll/filters on Back), Add (keypad, voice, past dates), Detail (rename, category, note, type switch: Not a spend / Not a refund / Count as a spend, delete any with Undo), Insights (month, trend, groups, top payees, methods, Money in), Settings (names, app lock, notifications, your categories, backup & export, delete all), first-run setup |
+| Backup & export | Password-protected `.klbackup` (AES-256-GCM + PBKDF2 600k) save/restore via file picker; CSV export (warned, formula-safe) |
+| Security | App lock (biometric / PIN, 30 s), FLAG_SECURE, no INTERNET permission, Android backup off, raw SMS never stored or committed |
+| iOS app | Starter only (`iosApp/project.yml` + SwiftUI demo). Not built yet |
 | Backend / sync / split | Not started (Phase 2) |
 
 ## Next steps (in order)
 
-1. **Chaman:** commit the `.gitignore` tightening (staged), open a PR from `setup/core-scaffold` to `main`.
-2. **Chaman:** commit the template work (staged). Export SMS from other family phones the same way when possible; send the bank / card / UPI app list per family member.
-3. **Claude:** merchant aliases (BUNDL TECHNOLOGIES → Swiggy, etc.); ask for names during onboarding (S2) too.
-4. **Claude:** Add screen: keypad quick add + voice capture (blueprint S7, S8).
-6. Then Phase 1 capture: Android SMS receiver + 6-month backfill, NotificationListenerService, access-mode onboarding (S2).
+1. **Chaman:** `git checkout main && git pull` (local `main` is behind origin). Start new work from `main`.
+2. **Later, agreed:** daily reminder for manual mode; "last backup" date + gentle reminder.
+3. **Keep collecting:** leave the notification sample collector on; if a Google Pay / Paytm "received" or a UPI Lite / wallet spend notification shows up, pull, mask and add a template.
+4. **iPhone:** first agree the capture flow with Chaman (Shortcuts "Message" automation for bank SMS as the backbone; notifications only for money received; what the user sets up; limits vs Android), then build SwiftUI screens on the shared core (iOS SQLCipher/Data Protection driver, CommonCrypto/CryptoKit for the same backup format).
+5. **Phase 2 (Split):** a friend paying back their share should lower "your share" of that bill (user links it), not offset total spending.
 
 ## Open items / blockers
 
-- Before starting the iOS app: walk Chaman through the iPhone capture flow first (Shortcuts "Message" automation for bank SMS, iOS 27 notification automations, what the user sets up, limits vs Android) and agree on it.
-- **Chaman (reminder set for 19 Dec):** buy kuberlekh.com + kuberlekh.in; run IP India trademark search for classes 9 and 36 (Kuber Accounting exists).
-- Git identity is not configured in Claude's sandbox, so Claude stages but Chaman commits from his Mac.
-- Masked corpus (`corpus/masked/messages.jsonl`) stays only on the Mac (git-ignored); it still contains counterparty names and amounts.
-- AGP/Kotlin versions pinned to mid-2025 (`gradle/libs.versions.toml`); Android Studio may suggest upgrades. Upgrade together, then re-run tests.
-- App Store name reservation needs the paid Apple Developer Program (₹8,700/yr); deferred to iOS phase (~week 9). Domains kuberlekh.in / .app / .com were free on 15 Dec 2026; consider buying. IP India trademark search still to do (needs OTP login).
+- **Chaman:** buy kuberlekh.com + kuberlekh.in (check availability first); IP India trademark search for "KuberLekh"/"Kuber", classes 9 and 36 (Kuber Accounting exists).
+- 15 of ~27 recent review items are Central Bank UPI debits whose SMS has no payee at all ("debited … via UPI with Ref No."); they can only be categorised by the user (grouped card, "Leave all uncategorised").
+- Play Store: SMS permissions need Google's "SMS-based money management" declaration before public release.
+- Git identity is not configured in Claude's sandbox: Claude writes files into the repo and stages them; Chaman builds, commits and pushes from his Mac.
+- Masked corpus (`corpus/masked/*.jsonl`) stays only on the Mac (git-ignored); it still has counterparty names and amounts. Audit tool: `build/claude-sim/audit.jar` (git-ignored; prints message shapes only).
+- AGP/Kotlin versions pinned to mid-2025 (`gradle/libs.versions.toml`); upgrade together, then re-run tests. Gradle JDK must be temurin-21.
+- App Store name reservation needs the paid Apple Developer Program (₹8,700/yr); deferred to the iOS phase.
 
 ## How to resume
 
@@ -54,6 +59,16 @@ python3 tools/validate_templates.py       # templates vs synthetic samples
 # SMS export (USB debugging on, phone connected)
 adb shell "content query --uri content://sms/inbox --projection address:date:body --where \"address LIKE '__-%'\"" > corpus/raw/<name>-android.adb.txt
 python3 tools/mask_corpus.py && python3 tools/validate_templates.py corpus/masked/messages.jsonl
+
+# Notification samples (debug build that has been collecting; zsh: no '#' comments when typing)
+adb exec-out run-as com.chamansahu.kuberlekh cat files/notif-samples.txt > corpus/raw/phone.notif.txt
+python3 tools/mask_corpus.py && rm corpus/raw/phone.notif.txt
+
+# Debit/credit + review audit on the masked corpus (shapes only, no names/amounts)
+cd build/claude-sim && java -cp audit.jar:kotlin-stdlib.jar:ser-core.jar:ser-json.jar AuditKt "Your Name" ../../corpus/masked/messages.jsonl ../../corpus/masked/notifications.jsonl
+
+# Wireless adb (Android 11+): Developer options → Wireless debugging → pair, then
+adb pair <ip>:<pair-port>   &&   adb connect <ip>:<connect-port>
 ```
 
 Working rules: security at every step (`docs/SECURITY.md`); no permission before its feature; all money logic in `shared/` (never in UI code); amounts are integer paise; templates are JSON data, regenerate the Kotlin copy with `tools/gen_bundled_templates.py` after edits.
