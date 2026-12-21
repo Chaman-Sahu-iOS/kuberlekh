@@ -16,7 +16,7 @@ Update it at the end of every working session (newest entry on top of the log).
 
 | Area | Status |
 | --- | --- |
-| Shared KMP core (filter, parser, matcher, enricher, categorizer, learning, self-transfer, insights, search, backup, money roles) | Done, **146 core tests** passing |
+| Shared KMP core (filter, parser, matcher, enricher, categorizer, learning, self-transfer, insights, search, backup, money roles) | Done, **153 core tests** passing |
 | Parser templates (`parser-templates/v1/templates.json`) | 110 templates (103 verified on real SMS; 30 merchant `enrich`) + 48 ignore rules |
 | Encrypted storage (SQLDelight + SQLCipher, Keystore-wrapped key) | Android done; schema **v7** (`1.sqm`–`6.sqm`): txn, category_rule, pending_alert, merchant_alias, custom_category, deleted_event |
 | Capture | Android bank SMS (6-month import + live) = source of spends and credits. Payment-app notifications optional: only "money received" (PhonePe template); apps don't notify for outgoing payments |
@@ -74,6 +74,13 @@ adb pair <ip>:<pair-port>   &&   adb connect <ip>:<connect-port>
 Working rules: security at every step (`docs/SECURITY.md`); no permission before its feature; all money logic in `shared/` (never in UI code); amounts are integer paise; templates are JSON data, regenerate the Kotlin copy with `tools/gen_bundled_templates.py` after edits.
 
 ## Log (newest first)
+
+### 21 Dec 2026 (full review + testing pass)
+- Branch `fix/review-pass` (from `main` 0346ef5). Workspace and repo verified identical (107 source/template files) before review.
+- Bugs found and fixed: (1) detail screen kept the old category after "Not a refund", and Save could teach a spend category as a money-in rule → category now re-read when the type changes, and the engine refuses spend categories on money in (and money-in categories on spends) in edit/keep; (2) older *confirmed* credits could still carry spend categories (e.g. "Food delivery" on money from a person) and showed in Insights → Money in under spend names → cleared at start, report treats them as "Not sorted yet"; (3) "older spends" wording now "older items" (credits are in that list too).
+- New `ScenarioTest` (7 end-to-end cases): learning survives backup/restore, detail-screen money-in category is learned, deleting an own money-in category clears it everywhere, own-account credit is a transfer with category and no card, old credits lose spend categories, deleted money received stays deleted on re-import, spend and money-in categories never mix. **153 core tests pass**; template validation OK.
+- Real-data audit (2,858 SMS + notifications): 2,036 parsed; 0 kind/direction contradictions; 0 mixed-direction merges; 0 spend categories on money in; 0 money-in categories on spends; money from people has 0 effect on spending; 0 "you" spends. Money in auto-categorised only when certain: 61 card bill paid, 54 own account, 30 meal card, 3 investment; 100 wait for the user. Review last 30 days: 27 (15 no-payee Central Bank, 8 new payees, 2 money received, 2 merchant-only).
+- Known gaps (not bugs): no way to add *money received* by hand (Add screen is spends only); Central Bank UPI debit SMS carry no payee; daily reminder and "last backup" reminder not built; Android app compiled only on Chaman's Mac (cloud can't reach Google Maven).
 
 ### 21 Dec 2026 (keep scroll position)
 - Grouped review rows ("payments without a name", "money received") get a › button that opens the details page; tapping the row still shows quick category chips.

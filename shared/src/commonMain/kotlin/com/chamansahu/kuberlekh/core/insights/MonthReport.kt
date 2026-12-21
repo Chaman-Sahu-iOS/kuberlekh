@@ -123,7 +123,7 @@ object MonthInsights {
                 it.occurredAtMillis in from until until
         }
         fun add(list: List<Transaction>) = list.fold(Money.ZERO) { a, t -> a + t.myShare }
-        val moneyIn = credits.groupBy { it.categoryId }
+        val moneyIn = credits.groupBy { it.categoryId?.takeIf { c -> CategoryCatalog.isMoneyIn(c) } }
             .map { (c, l) -> CategoryLine(c, if (c == null) "Not sorted yet" else CategoryCatalog.info(c).short, add(l)) }
             .sortedByDescending { it.total }
         val moneyInTotal = add(credits.filter { it.categoryId != Categories.IN_OWN && it.categoryId != Categories.IN_CARD && it.kind == TxnKind.INCOME })
