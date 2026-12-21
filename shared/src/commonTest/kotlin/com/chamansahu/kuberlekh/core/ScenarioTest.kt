@@ -104,3 +104,30 @@ class ScenarioTest {
         assertNull(e.transactions().first { it.id == cash.id }.categoryId)
     }
 }
+
+/** Money received in cash, added by hand. */
+class ManualReceivedTest {
+    @Test fun cashFromDadIsMoneyInNeverSpending() {
+        val e = ExpenseEngine()
+        e.addManual(Money(300_000), "Dinner", PaymentMode.CASH, TestData.T0)
+        val r = e.addManualReceived(Money(200_000), "Papa", PaymentMode.CASH, TestData.T0 + 1, Categories.IN_PEOPLE)
+        assertEquals(Direction.CREDIT, r.direction)
+        assertEquals(TxnKind.INCOME, r.kind)
+        assertEquals(TxnStatus.CONFIRMED, r.status)
+        assertEquals(300_000L, e.transactions().sumOf { com.chamansahu.kuberlekh.core.insights.Insights.spendEffect(it).paise })
+        // Learned for that name: next time from Papa the category is filled in.
+        assertEquals(Categories.IN_PEOPLE, e.addManualReceived(Money(50_000), "Papa", PaymentMode.CASH, TestData.T0 + 2).categoryId)
+        // A spend category is never stored on money in.
+        assertNull(e.addManualReceived(Money(100), "Someone", PaymentMode.CASH, TestData.T0 + 3, Categories.FOOD_DELIVERY).categoryId)
+    }
+
+    @Test fun voiceOrTypedReceivedWordsAreRecognised() {
+        val p = com.chamansahu.kuberlekh.core.entry.QuickEntryParser
+        val a = p.parse("received 500 from papa")
+        assertTrue(a.received); assertEquals(Money(50_000), a.amount); assertNull(a.categoryId)
+        val b = p.parse("5000 rent ke mile")
+        assertTrue(b.received)
+        val c = p.parse("200 sabzi cash")
+        assertTrue(!c.received)
+    }
+}

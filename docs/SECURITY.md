@@ -41,6 +41,13 @@ and every phase ends with a security gate. If a change can't meet a rule here, s
 - Files are written/read only through Android's file picker (Storage Access Framework): no storage permission, no INTERNET permission. Android auto-backup stays disabled.
 - **CSV export is not encrypted**; the app warns before saving. Cells starting with `= + - @` get a leading `'` (spreadsheet formula injection).
 
+## Daily reminder
+
+- Off by default; POST_NOTIFICATIONS is asked only when the user turns it on (Android 13+).
+- Inexact daily alarm (no exact-alarm permission); receivers are not exported; boot/update re-arms it only if the user turned it on.
+- Notification text is generic ("Any cash spends today?", "N waiting in To review", backup nudge) with a private lock-screen version: never amounts, names or categories.
+- Last-backup time stored in plain app-private preferences (not sensitive).
+
 ## Security gates
 
 - [ ] **Phase 0:** threat model reviewed; `tools/mask_corpus.py` checked on a real export; secrets policy agreed (this file).
