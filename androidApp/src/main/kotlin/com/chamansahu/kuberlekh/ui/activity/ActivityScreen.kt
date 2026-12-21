@@ -120,7 +120,7 @@ fun ActivityScreen(state: AppState, contentPadding: PaddingValues, onOpen: (Stri
             item(key = "older") {
                 SectionCard(container = MaterialTheme.colorScheme.surfaceVariant) {
                     Text(
-                        "$olderCount older spends (before the last 30 days) were never reviewed",
+                        "$olderCount older items (before the last 30 days) were never reviewed",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                     )

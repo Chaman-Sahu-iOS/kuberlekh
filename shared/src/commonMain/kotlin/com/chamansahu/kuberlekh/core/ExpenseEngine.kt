@@ -250,10 +250,11 @@ class ExpenseEngine(
      * Returns how many other waiting cards from that payer were kept too.
      */
     fun keepReceived(id: String, categoryId: String? = null): Int {
+        val cat = categoryId?.takeIf { CategoryCatalog.isMoneyIn(it) }
         val t = update(id) {
-            it.copy(status = TxnStatus.CONFIRMED, possibleDuplicateOf = null, categoryId = categoryId ?: it.categoryId)
+            it.copy(status = TxnStatus.CONFIRMED, possibleDuplicateOf = null, categoryId = cat ?: it.categoryId)
         } ?: return 0
-        if (categoryId != null) teachMoneyIn(keyOf(t), categoryId)
+        if (cat != null && isMoneyIn(t)) teachMoneyIn(keyOf(t), cat)
         if (t.moneyRoleIsReceived().not()) return 0
         val key = keyOf(t) ?: return 0
         rules.put(KEEP_PREFIX + key, KEEP)
@@ -381,8 +382,10 @@ class ExpenseEngine(
      * (other unconfirmed spends there update too); a new name, if [Edit.rememberName], renames this
      * payee everywhere. Returns how many other transactions changed.
      */
-    fun edit(id: String, e: Edit): Int {
+    fun edit(id: String, eIn: Edit): Int {
         val t = store.get(id) ?: return 0
+        // A spend category never goes on money in, and a "Money in" category never on a spend.
+        val e = if (eIn.categoryId != null && CategoryCatalog.isMoneyIn(eIn.categoryId) != isMoneyIn(t)) eIn.copy(categoryId = null) else eIn
         val key = keyOf(t)
         val manual = SourceType.MANUAL in t.sourceTypes
         val newName = e.merchant?.trim()?.takeIf { it.isNotEmpty() }
@@ -447,6 +450,13 @@ class ExpenseEngine(
     fun refreshDrafts(): Int {
         var changed = 0
         for (t in store.all()) {
+            // Credits that aren't refunds only take "Money in" categories. Older versions gave some a
+            // spend category ("credited from SWIGGY" → Food delivery); clear those, even if confirmed.
+            if (t.status != TxnStatus.DRAFT && isMoneyIn(t) && t.categoryId != null && !CategoryCatalog.isMoneyIn(t.categoryId)) {
+                store.upsert(t.copy(categoryId = moneyInRule(keyOf(t))))
+                changed++
+                continue
+            }
             if (isMisreadReceivedMoney(t)) {
                 store.upsert(asReceivedMoney(t))
                 changed++
