@@ -241,6 +241,26 @@ class ExpenseEngine(
     }
 
     /**
+     * Money the user received by hand (cash from Dad, rent from a tenant, salary in cash). Never part of
+     * spending. [from] is who or what it was from; a "Money in" category is learned for that name.
+     */
+    fun addManualReceived(amount: Money, from: String, mode: PaymentMode, occurredAtMillis: Long, categoryId: String? = null, note: String? = null): Transaction {
+        require(amount.paise > 0) { "amount must be positive" }
+        val key = MerchantNames.key(from)
+        val cat = categoryId?.takeIf { CategoryCatalog.isMoneyIn(it) } ?: moneyInRule(key)
+        val txn = Transaction(
+            id = ids.next(), amount = amount, myShare = amount, direction = Direction.CREDIT,
+            kind = TxnKind.INCOME, mode = mode, accountLast4 = null, merchant = from.trim(),
+            merchantKey = key, note = note?.trim()?.ifEmpty { null }, categoryId = cat,
+            occurredAtMillis = occurredAtMillis, status = TxnStatus.CONFIRMED, sourceEventIds = emptyList(),
+            sourceTypes = setOf(SourceType.MANUAL), reference = null, confidence = 1.0,
+        )
+        store.upsert(txn)
+        if (categoryId != null && cat != null && key != null) rules.put(MONEY_IN_PREFIX + key, cat)
+        return txn
+    }
+
+    /**
      * Review action. When the user picks a category it is remembered for this merchant: future spends
      * get it automatically, and other unconfirmed spends at the same merchant are updated now.
      */

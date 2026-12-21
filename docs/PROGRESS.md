@@ -16,7 +16,7 @@ Update it at the end of every working session (newest entry on top of the log).
 
 | Area | Status |
 | --- | --- |
-| Shared KMP core (filter, parser, matcher, enricher, categorizer, learning, self-transfer, insights, search, backup, money roles) | Done, **153 core tests** passing |
+| Shared KMP core (filter, parser, matcher, enricher, categorizer, learning, self-transfer, insights, search, backup, money roles) | Done, **155 core tests** passing |
 | Parser templates (`parser-templates/v1/templates.json`) | 110 templates (103 verified on real SMS; 30 merchant `enrich`) + 48 ignore rules |
 | Encrypted storage (SQLDelight + SQLCipher, Keystore-wrapped key) | Android done; schema **v7** (`1.sqm`–`6.sqm`): txn, category_rule, pending_alert, merchant_alias, custom_category, deleted_event |
 | Capture | Android bank SMS (6-month import + live) = source of spends and credits. Payment-app notifications optional: only "money received" (PhonePe template); apps don't notify for outgoing payments |
@@ -32,7 +32,6 @@ Update it at the end of every working session (newest entry on top of the log).
 ## Next steps (in order)
 
 1. **Chaman:** `git checkout main && git pull` (local `main` is behind origin). Start new work from `main`.
-2. **Later, agreed:** daily reminder for manual mode; "last backup" date + gentle reminder.
 3. **Keep collecting:** leave the notification sample collector on; if a Google Pay / Paytm "received" or a UPI Lite / wallet spend notification shows up, pull, mask and add a template.
 4. **iPhone:** first agree the capture flow with Chaman (Shortcuts "Message" automation for bank SMS as the backbone; notifications only for money received; what the user sets up; limits vs Android), then build SwiftUI screens on the shared core (iOS SQLCipher/Data Protection driver, CommonCrypto/CryptoKit for the same backup format).
 5. **Phase 2 (Split):** a friend paying back their share should lower "your share" of that bill (user links it), not offset total spending.
@@ -74,6 +73,13 @@ adb pair <ip>:<pair-port>   &&   adb connect <ip>:<connect-port>
 Working rules: security at every step (`docs/SECURITY.md`); no permission before its feature; all money logic in `shared/` (never in UI code); amounts are integer paise; templates are JSON data, regenerate the Kotlin copy with `tools/gen_bundled_templates.py` after edits.
 
 ## Log (newest first)
+
+### 21 Dec 2026 (cash received + reminders)
+- Branch `feature/cash-received-reminders` (from `fix/review-pass`).
+- Add screen: **− Spent / + Received** toggle. Received = green "+₹", "From whom / what for?", Money-in categories (and new money-in category); saved as CREDIT/INCOME, confirmed, never part of spending. `ExpenseEngine.addManualReceived()` learns the money-in category per name ("Papa" → From friends & family). Voice/typed "received 500 from papa", "5000 rent ke mile", "mila", "आया" switch to Received (`QuickEntry.received`).
+- Daily reminder (`reminder/Reminders.kt`): Settings → Daily reminder switch + time (default 9:00 PM). Asks POST_NOTIFICATIONS only when turned on; inexact daily alarm; re-armed after reboot/update (`ReminderRescheduler`); tap opens Add. Text never has amounts/names: "Any cash spends today? Tap to add." + "N waiting in To review." + weekly backup nudge when overdue. Private lock-screen version.
+- Backup reminders: Settings shows "Last backup: <date> / never" (red when over 30 days); Home card "Back up your data" when no backup in 30 days and 20+ transactions. Home suggests a reminder to people without SMS access ("No thanks" hides it).
+- SECURITY.md: daily reminder section. 155 core tests pass.
 
 ### 21 Dec 2026 (full review + testing pass)
 - Branch `fix/review-pass` (from `main` 0346ef5). Workspace and repo verified identical (107 source/template files) before review.
