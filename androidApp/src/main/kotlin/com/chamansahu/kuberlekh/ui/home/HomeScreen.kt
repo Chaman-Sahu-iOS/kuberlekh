@@ -164,7 +164,7 @@ private fun ReviewBanner(count: Int, onOpenReview: () -> Unit) {
     SectionCard(Modifier.clickable(onClick = onOpenReview), container = MaterialTheme.colorScheme.secondaryContainer) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "$count ${if (count == 1) "spend" else "spends"} to review",
+                "$count to review",
                 Modifier.weight(1f),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,

@@ -243,6 +243,30 @@ class ExpenseEngine(
      * Review action. When the user picks a category it is remembered for this merchant: future spends
      * get it automatically, and other unconfirmed spends at the same merchant are updated now.
      */
+    /**
+     * "Keep" on a money-received card. Learns from the user: later money from the same person is kept
+     * automatically (no card). Nothing is guessed: a payer is only learned after the user keeps one.
+     * Returns how many other waiting cards from that payer were kept too.
+     */
+    fun keepReceived(id: String): Int {
+        val t = update(id) { it.copy(status = TxnStatus.CONFIRMED, possibleDuplicateOf = null) } ?: return 0
+        if (t.moneyRoleIsReceived().not()) return 0
+        val key = keyOf(t) ?: return 0
+        rules.put(KEEP_PREFIX + key, KEEP)
+        var others = 0
+        for (o in store.all()) {
+            if (o.id == t.id || o.status != TxnStatus.DRAFT || o.possibleDuplicateOf != null) continue
+            if (!o.moneyRoleIsReceived() || keyOf(o) != key) continue
+            store.upsert(o.copy(status = TxnStatus.CONFIRMED))
+            others++
+        }
+        return others
+    }
+
+    private fun Transaction.moneyRoleIsReceived() = direction == Direction.CREDIT && kind == TxnKind.INCOME
+
+    private fun isKeptPayer(key: String?) = key != null && rules.all()[KEEP_PREFIX + key] == KEEP
+
     fun confirm(id: String, categoryId: String? = null): Transaction? {
         val t = update(id) { it.copy(status = TxnStatus.CONFIRMED, categoryId = categoryId ?: it.categoryId, possibleDuplicateOf = null) }
         if (t != null && categoryId != null) teach(keyOf(t), categoryId)
@@ -353,6 +377,11 @@ class ExpenseEngine(
     fun refreshDrafts(): Int {
         var changed = 0
         for (t in store.all()) {
+            if (isMisreadReceivedMoney(t)) {
+                store.upsert(asReceivedMoney(t))
+                changed++
+                continue
+            }
             if (t.status != TxnStatus.DRAFT) continue
             var u = t
             val brand = MerchantNames.brand(t.merchant)
@@ -368,6 +397,27 @@ class ExpenseEngine(
             }
         }
         return changed
+    }
+
+    /**
+     * Before 20 Dec 2026 a PhonePe "<name> sent ₹X to you." notification was read as a ₹X payment
+     * *to "you"*. Payment apps never notify for money you pay, so it was really money received.
+     * At start it becomes a To review "money received" card (the user keeps or deletes it); if the
+     * bank SMS for the same credit is already there, it's marked as a possible duplicate (Merge).
+     */
+    private fun isMisreadReceivedMoney(t: Transaction): Boolean =
+        t.sourceTypes == setOf(SourceType.NOTIFICATION) && t.direction == Direction.DEBIT &&
+            t.merchant?.trim()?.trimEnd('.')?.equals("you", ignoreCase = true) == true
+
+    private fun asReceivedMoney(t: Transaction): Transaction {
+        val twin = store.all().firstOrNull {
+            it.id != t.id && it.direction == Direction.CREDIT && it.amount == t.amount &&
+                kotlin.math.abs(it.occurredAtMillis - t.occurredAtMillis) <= 10 * 60 * 1000L
+        }
+        return t.copy(
+            direction = Direction.CREDIT, kind = TxnKind.INCOME, merchant = null, merchantKey = null, categoryId = null,
+            status = TxnStatus.DRAFT, possibleDuplicateOf = twin?.id,
+        )
     }
 
     /** Your rules first, then known brands, then shop-type words, then the built-in dictionary. */
@@ -479,7 +529,9 @@ class ExpenseEngine(
             id = ids.next(), amount = a.amount, myShare = a.amount, direction = a.direction, kind = kind,
             mode = a.mode, accountLast4 = a.accountLast4, merchant = merchant, institution = a.institution, merchantKey = key,
             categoryId = categoryFor(a.counterparty), occurredAtMillis = a.occurredAtMillis,
-            status = TxnStatus.DRAFT, sourceEventIds = listOf(a.eventId), sourceTypes = setOf(a.source),
+            // Money from someone the user already chose to keep: no card.
+            status = if (a.direction == Direction.CREDIT && kind == TxnKind.INCOME && isKeptPayer(key)) TxnStatus.CONFIRMED else TxnStatus.DRAFT,
+            sourceEventIds = listOf(a.eventId), sourceTypes = setOf(a.source),
             reference = a.reference,
             confidence = if (a.kind == TxnKind.UNKNOWN) minOf(a.confidence, 0.6) else a.confidence,
         )
@@ -515,6 +567,10 @@ class ExpenseEngine(
 }
 
 const val REVIEW_WINDOW_DAYS = 30
+
+/** Learned "keep money from this payer" rules live in the rule store under this key prefix. */
+private const val KEEP_PREFIX = "in:"
+private const val KEEP = "@keep"
 private const val DAY_MILLIS = 86_400_000L
 
 /** A merchant said "paid" but no bank alert came: always ask the user. */

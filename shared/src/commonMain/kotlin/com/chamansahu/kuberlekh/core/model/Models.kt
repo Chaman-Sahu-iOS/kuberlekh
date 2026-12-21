@@ -116,7 +116,9 @@ data class Transaction(
         get() = status == TxnStatus.DRAFT && (
             confidence < AUTO_CONFIRM_THRESHOLD ||
                 possibleDuplicateOf != null ||
-                (direction == Direction.DEBIT && kind == TxnKind.SPEND && categoryId == null)
+                (direction == Direction.DEBIT && kind == TxnKind.SPEND && categoryId == null) ||
+                // Money someone sent you: the user decides whether to keep it in the app or delete it.
+                (direction == Direction.CREDIT && kind == TxnKind.INCOME)
             )
 
     companion object {
