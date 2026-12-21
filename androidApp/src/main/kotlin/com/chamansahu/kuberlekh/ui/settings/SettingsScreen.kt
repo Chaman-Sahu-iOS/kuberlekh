@@ -349,6 +349,7 @@ fun SettingsScreen(state: AppState, contentPadding: PaddingValues, onBack: () ->
                 NewCategoryChip(state) { }
             }
         }
+        item { ReminderSection(state) }
         item { BackupSection(state) }
         item {
             SectionCard {

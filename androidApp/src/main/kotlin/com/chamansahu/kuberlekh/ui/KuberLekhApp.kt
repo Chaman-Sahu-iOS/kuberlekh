@@ -50,6 +50,13 @@ fun KuberLekhApp(state: AppState) {
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var openTxnId by rememberSaveable { mutableStateOf<String?>(null) }
     val tabStates = rememberSaveableStateHolder()
+    // Tapping the daily reminder opens the Add screen.
+    LaunchedEffect(state.openFromReminder) {
+        if (state.openFromReminder == com.chamansahu.kuberlekh.reminder.Reminders.OPEN_ADD) {
+            showSettings = false; openTxnId = null; tab = Tab.ADD
+        }
+        state.openFromReminder = null
+    }
     val version = state.version
     val reviewCount = remember(version) { state.toReview().size }
 

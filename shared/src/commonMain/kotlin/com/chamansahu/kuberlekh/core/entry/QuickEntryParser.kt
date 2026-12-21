@@ -11,6 +11,8 @@ data class QuickEntry(
     val note: String,
     val categoryId: String?,
     val mode: PaymentMode,
+    /** The words say money came in ("received 500 from papa", "5000 mile rent ke"). */
+    val received: Boolean = false,
 )
 
 /**
@@ -30,8 +32,16 @@ object QuickEntryParser {
         }
         val note = noteTokens.joinToString(" ") { w -> w.replaceFirstChar { it.uppercaseChar() } }
         val category = keywordCategory(noteTokens) ?: categorizer.categorize(note.ifBlank { null })
-        return QuickEntry(amount, note, category, mode)
+        val received = tokens.any { it in RECEIVED_WORDS }
+        val cleanNote = if (received) noteTokens.filter { it !in RECEIVED_WORDS }.joinToString(" ") { w -> w.replaceFirstChar { it.uppercaseChar() } } else note
+        return QuickEntry(amount, cleanNote, if (received) null else category, mode, received)
     }
+
+    /** Words that mean money came in. Spend words never appear here, so a spend is never read as received. */
+    private val RECEIVED_WORDS = setOf(
+        "received", "receive", "got", "credited", "mila", "mile", "mili", "mil", "aaya", "aaye", "aayi",
+        "मिला", "मिले", "मिली", "आया", "आए", "आयी",
+    )
 
     // ---- tokens ----
 
