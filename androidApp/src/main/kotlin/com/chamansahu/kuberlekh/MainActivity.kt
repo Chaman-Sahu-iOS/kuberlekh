@@ -39,6 +39,7 @@ class MainActivity : FragmentActivity() {
         state = AppState(applicationContext, engineHost, offsetMinutes, debuggable)
         locked = AppLock.shouldLock(this)
         onboarded = Onboarding.isDone(this)
+        state.openFromReminder = intent?.getStringExtra(com.chamansahu.kuberlekh.reminder.Reminders.EXTRA_OPEN)
 
         setContent {
             KuberLekhTheme {
@@ -50,6 +51,11 @@ class MainActivity : FragmentActivity() {
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        intent.getStringExtra(com.chamansahu.kuberlekh.reminder.Reminders.EXTRA_OPEN)?.let { state.openFromReminder = it }
     }
 
     override fun onStart() {

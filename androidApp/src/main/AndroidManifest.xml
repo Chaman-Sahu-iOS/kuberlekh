@@ -7,8 +7,12 @@
         never at launch. Only DLT business senders are read; personal chats are never loaded.
         Notification access (capture/PaymentNotificationListener.kt) is not a manifest permission:
         the user grants it in Android's own settings screen; only allowlisted payment apps are read.
+        POST_NOTIFICATIONS: the optional daily reminder (reminder/Reminders.kt), asked for only when
+        the user turns it on. RECEIVE_BOOT_COMPLETED: put that reminder back after a restart.
         No INTERNET permission until sync (Phase 2), so nothing can leave the phone.
     -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.READ_SMS" />
     <uses-permission android:name="android.permission.RECEIVE_SMS" />
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
@@ -50,5 +54,14 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+        <!-- Daily reminder alarm: sent only by this app's own PendingIntent. -->
+        <receiver android:name=".reminder.ReminderReceiver" android:exported="false" />
+        <!-- System broadcasts after restart / app update: re-arm the reminder. -->
+        <receiver android:name=".reminder.ReminderRescheduler" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

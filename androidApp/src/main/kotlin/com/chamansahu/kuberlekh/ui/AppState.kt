@@ -45,6 +45,19 @@ class AppState(
     var version by mutableIntStateOf(0)
         private set
 
+    /** Set when the daily reminder is tapped ("add"): the app opens the Add screen. */
+    var openFromReminder by mutableStateOf<String?>(null)
+
+    // ---- reminders ----
+    fun reminderOn(): Boolean = com.chamansahu.kuberlekh.reminder.Reminders.isOn(context)
+    fun reminderTime(): Pair<Int, Int> = com.chamansahu.kuberlekh.reminder.Reminders.run { hour(context) to minute(context) }
+    fun setReminder(on: Boolean, hour: Int, minute: Int) = com.chamansahu.kuberlekh.reminder.Reminders.set(context, on, hour, minute)
+    fun reminderSuggestionDismissed(): Boolean = com.chamansahu.kuberlekh.reminder.Reminders.suggestionDismissed(context)
+    fun dismissReminderSuggestion() { com.chamansahu.kuberlekh.reminder.Reminders.dismissSuggestion(context); version++ }
+    fun canNotify(): Boolean = com.chamansahu.kuberlekh.reminder.Reminders.canNotify(context)
+    fun lastBackupAt(): Long? = com.chamansahu.kuberlekh.reminder.Reminders.lastBackupAt(context)
+    fun backupDue(): Boolean = com.chamansahu.kuberlekh.reminder.Reminders.backupDue(context)
+
     /** Activity's search and filters, kept while a transaction's detail page is open. */
     var activityFilter by mutableStateOf(com.chamansahu.kuberlekh.core.insights.TransactionFilter())
 
@@ -224,6 +237,12 @@ class AppState(
         host.write { it.addManual(amount, note, mode, occurredAtMillis, categoryId) }
     }
 
+    /** Money received by hand (cash from family, rent, salary in cash); never part of spending. */
+    fun addReceived(amount: Money, from: String, mode: PaymentMode, categoryId: String?, occurredAtMillis: Long = now()) {
+        host.write { it.addManualReceived(amount, from, mode, occurredAtMillis, categoryId) }
+        notice = "Saved as money received. It isn't counted as spending."
+    }
+
     /** Turns spoken or typed text ("200 sabzi cash") into fields for the user to check. */
     fun parseQuickEntry(text: String): QuickEntry = QuickEntryParser.parse(text)
 
@@ -274,6 +293,7 @@ class AppState(
             val bytes = BackupFile.seal(json, password, AndroidBackupCrypto)
             val out = context.contentResolver.openOutputStream(uri, "wt") ?: error("no stream")
             out.use { it.write(bytes) }
+            com.chamansahu.kuberlekh.reminder.Reminders.markBackedUp(context)
             "Backup saved. Keep the password safe: it can't be recovered."
         } finally {
             password.fill(' ')

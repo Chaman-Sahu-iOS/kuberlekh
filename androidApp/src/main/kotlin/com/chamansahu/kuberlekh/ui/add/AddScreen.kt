@@ -80,6 +80,8 @@ fun AddScreen(state: AppState, contentPadding: PaddingValues, onDone: () -> Unit
     // When it was spent: null = now. Forgot yesterday's auto? Pick Yesterday or any past date.
     var whenMillis by rememberSaveable { mutableStateOf<Long?>(null) }
     var dateMode by rememberSaveable { mutableStateOf("today") } // today | yesterday | picked
+    // Spent (default) or Received (cash from family, rent, salary in cash): never part of spending.
+    var received by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     val mode = PaymentMode.valueOf(modeName)
     val amount = AmountKeypad.toMoney(amountText)
@@ -88,7 +90,8 @@ fun AddScreen(state: AppState, contentPadding: PaddingValues, onDone: () -> Unit
         val e = state.parseQuickEntry(text)
         e.amount?.let { amountText = AmountKeypad.fromMoney(it) }
         if (e.note.isNotBlank()) note = e.note
-        if (e.categoryId != null) { categoryId = e.categoryId; categoryPicked = false }
+        if (e.received && !received) { received = true; categoryId = null; categoryPicked = false }
+        if (e.categoryId != null && !received) { categoryId = e.categoryId; categoryPicked = false }
         modeName = e.mode.name
     }
 
@@ -115,8 +118,14 @@ fun AddScreen(state: AppState, contentPadding: PaddingValues, onDone: () -> Unit
             Modifier.weight(1f).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilterChip(selected = !received, onClick = { if (received) { received = false; categoryId = null; categoryPicked = false } },
+                    label = { Text("− Spent") })
+                FilterChip(selected = received, onClick = { if (!received) { received = true; categoryId = null; categoryPicked = false } },
+                    label = { Text("+ Received") })
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Add a spend", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(if (received) "Money received" else "Add a spend", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 MODES.forEach { (m, label) ->
                     FilterChip(
                         selected = mode == m,
@@ -128,11 +137,15 @@ fun AddScreen(state: AppState, contentPadding: PaddingValues, onDone: () -> Unit
             }
 
             Text(
-                "₹ " + amountText.ifEmpty { "0" },
+                (if (received) "+ ₹ " else "₹ ") + amountText.ifEmpty { "0" },
                 modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Amount ${amountText.ifEmpty { "0" }} rupees" },
                 style = MaterialTheme.typography.displaySmall,
                 fontWeight = FontWeight.ExtraBold,
-                color = if (amount == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onBackground,
+                color = when {
+                    amount == null -> MaterialTheme.colorScheme.onSurfaceVariant
+                    received -> AppColors.good
+                    else -> MaterialTheme.colorScheme.onBackground
+                },
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 val day = 86_400_000L
@@ -163,18 +176,17 @@ fun AddScreen(state: AppState, contentPadding: PaddingValues, onDone: () -> Unit
                 onValueChange = { v ->
                     note = v.take(40)
                     // Suggest a category from the words until the user picks one themselves.
-                    if (!categoryPicked) categoryId = state.parseQuickEntry(note).categoryId
+                    if (!categoryPicked && !received) categoryId = state.parseQuickEntry(note).categoryId
                 },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
-                label = { Text("What for?") },
-                placeholder = { Text("e.g. sabzi, auto, chai") },
+                label = { Text(if (received) "From whom / what for?" else "What for?") },
+                placeholder = { Text(if (received) "e.g. Papa, rent, salary" else "e.g. sabzi, auto, chai") },
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
             )
 
             // One swipeable row of categories; the chosen or suggested one comes first.
-            val categories = CategoryCatalog.all
-                .filter { it.id != CategoryCatalog.UNCATEGORISED }
+            val categories = (if (received) CategoryCatalog.moneyIn else CategoryCatalog.all.filter { it.id != CategoryCatalog.UNCATEGORISED })
                 .sortedByDescending { it.id == categoryId }
             Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -191,7 +203,7 @@ fun AddScreen(state: AppState, contentPadding: PaddingValues, onDone: () -> Unit
                         leadingIcon = { Dot(AppColors.group(c.group)) },
                     )
                 }
-                NewCategoryChip(state) { categoryId = it; categoryPicked = true }
+                NewCategoryChip(state, moneyIn = received) { categoryId = it; categoryPicked = true }
             }
         }
 
@@ -237,9 +249,15 @@ fun AddScreen(state: AppState, contentPadding: PaddingValues, onDone: () -> Unit
             Button(
                 onClick = {
                     val a = amount ?: return@Button
-                    val label = note.trim().ifEmpty { CategoryCatalog.info(categoryId).short.takeIf { categoryId != null } ?: "Cash spend" }
-                    state.addSpend(a, label, mode, categoryId, whenMillis ?: System.currentTimeMillis())
-                    amountText = ""; note = ""; categoryId = null; categoryPicked = false; heard = null; whenMillis = null; dateMode = "today"
+                    val at = whenMillis ?: System.currentTimeMillis()
+                    if (received) {
+                        val from = note.trim().ifEmpty { CategoryCatalog.info(categoryId).short.takeIf { categoryId != null } ?: "Cash received" }
+                        state.addReceived(a, from, mode, categoryId, at)
+                    } else {
+                        val label = note.trim().ifEmpty { CategoryCatalog.info(categoryId).short.takeIf { categoryId != null } ?: "Cash spend" }
+                        state.addSpend(a, label, mode, categoryId, at)
+                    }
+                    amountText = ""; note = ""; categoryId = null; categoryPicked = false; heard = null; whenMillis = null; dateMode = "today"; received = false
                     onDone()
                 },
                 enabled = amount != null,

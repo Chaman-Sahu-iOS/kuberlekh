@@ -1,5 +1,6 @@
 package com.chamansahu.kuberlekh.ui.home
 
+import androidx.compose.material3.TextButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -49,6 +50,9 @@ fun HomeScreen(
 ) {
     val version = state.version
     val s = remember(version) { state.home() }
+    // Worked out here: the LazyColumn body below isn't a composable context, so no remember() inside it.
+    val showBackup = remember(version) { state.backupDue() && state.transactions().size >= 20 }
+    val suggestReminder = remember(version) { !state.smsAllowed() && !state.reminderOn() && !state.reminderSuggestionDismissed() }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -62,6 +66,32 @@ fun HomeScreen(
         item { Header(s, onOpenInsights, onOpenSettings) }
         item { DailyBars(s) }
         if (s.toReviewCount > 0) item { ReviewBanner(s.toReviewCount, onOpenReview) }
+        // Gentle nudges: no backup in 30 days (once there's something worth keeping), and a daily
+        // reminder for people adding spends by hand (no SMS access).
+        if (showBackup) item {
+            SectionCard {
+                val last = state.lastBackupAt()
+                Text("Back up your data", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text(
+                    (if (last == null) "You haven't saved a backup yet. " else "Last backup was over 30 days ago. ") +
+                        "Everything lives only on this phone; a backup lets you restore it on a new one.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                TextButton(onClick = onOpenSettings) { Text("Back up now in Settings") }
+            }
+        }
+        if (suggestReminder) item {
+            SectionCard {
+                Text("Adding spends by hand?", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text("Turn on a daily reminder so nothing is missed.", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row {
+                    TextButton(onClick = onOpenSettings) { Text("Set a reminder in Settings") }
+                    TextButton(onClick = { state.dismissReminderSuggestion() }) { Text("No thanks") }
+                }
+            }
+        }
         if (s.topGroups.isNotEmpty()) item {
             SectionCard {
                 Text("Top categories", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)

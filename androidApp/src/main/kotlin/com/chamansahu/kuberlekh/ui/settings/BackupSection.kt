@@ -75,6 +75,12 @@ fun BackupSection(state: AppState) {
                 Text("Export spreadsheet (CSV)")
             }
         }
+        val last = remember(state.version, busy) { state.lastBackupAt() }
+        Text(
+            if (last == null) "Last backup: never" else "Last backup: ${com.chamansahu.kuberlekh.ui.dayOf(last)}",
+            style = MaterialTheme.typography.labelMedium,
+            color = if (state.backupDue()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         busy?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary) }
     }
 
