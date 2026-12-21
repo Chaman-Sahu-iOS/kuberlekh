@@ -46,10 +46,18 @@ interface TransactionStore {
     fun get(id: String): Transaction?
     fun upsert(txn: Transaction)
     fun delete(id: String)
-    /** Deletes everything ("Delete all data" in Settings). */
+    /** Deletes everything ("Delete all data" in Settings), including [deletedEventIds]. */
     fun clear()
     /** Replaces everything (restore from backup). SQL stores do it in one database transaction. */
     fun replaceAll(txns: List<Transaction>) { clear(); txns.forEach(::upsert) }
+
+    /**
+     * Ids of bank/app messages behind transactions the user deleted, so importing SMS again or a
+     * repeated alert doesn't bring them back. Ids only: no message text.
+     */
+    fun deletedEventIds(): Set<String>
+    fun addDeletedEvents(ids: Collection<String>)
+    fun removeDeletedEvents(ids: Collection<String>)
 }
 
 class InMemoryTransactionStore : TransactionStore {
@@ -58,7 +66,11 @@ class InMemoryTransactionStore : TransactionStore {
     override fun get(id: String) = items[id]
     override fun upsert(txn: Transaction) { items[txn.id] = txn }
     override fun delete(id: String) { items.remove(id) }
-    override fun clear() = items.clear()
+    private val deleted = LinkedHashSet<String>()
+    override fun clear() { items.clear(); deleted.clear() }
+    override fun deletedEventIds(): Set<String> = deleted.toSet()
+    override fun addDeletedEvents(ids: Collection<String>) { deleted += ids }
+    override fun removeDeletedEvents(ids: Collection<String>) { deleted -= ids.toSet() }
 }
 
 fun interface IdGenerator { fun next(): String }
@@ -125,6 +137,8 @@ class ExpenseEngine(
         }
         // Mentions money but is not a transaction (request, reminder, statement): never stored, never reviewed.
         if (ignoreRules.any { it.matches(event.sender, event.text) }) return IngestResult.Dropped(event.id, DropReason.INFORMATIONAL)
+        // The user deleted the transaction this message created: don't bring it back on re-import.
+        if (event.id in store.deletedEventIds()) return IngestResult.Dropped(event.id, DropReason.DELETED_BY_USER)
         // The same message read again (e.g. "Import last 6 months" twice): never count it twice;
         // just fill in anything an older version didn't save.
         store.all().firstOrNull { event.id in it.sourceEventIds }?.let { existing ->
@@ -229,6 +243,30 @@ class ExpenseEngine(
      * Review action. When the user picks a category it is remembered for this merchant: future spends
      * get it automatically, and other unconfirmed spends at the same merchant are updated now.
      */
+    /**
+     * "Keep" on a money-received card. Learns from the user: later money from the same person is kept
+     * automatically (no card). Nothing is guessed: a payer is only learned after the user keeps one.
+     * Returns how many other waiting cards from that payer were kept too.
+     */
+    fun keepReceived(id: String): Int {
+        val t = update(id) { it.copy(status = TxnStatus.CONFIRMED, possibleDuplicateOf = null) } ?: return 0
+        if (t.moneyRoleIsReceived().not()) return 0
+        val key = keyOf(t) ?: return 0
+        rules.put(KEEP_PREFIX + key, KEEP)
+        var others = 0
+        for (o in store.all()) {
+            if (o.id == t.id || o.status != TxnStatus.DRAFT || o.possibleDuplicateOf != null) continue
+            if (!o.moneyRoleIsReceived() || keyOf(o) != key) continue
+            store.upsert(o.copy(status = TxnStatus.CONFIRMED))
+            others++
+        }
+        return others
+    }
+
+    private fun Transaction.moneyRoleIsReceived() = direction == Direction.CREDIT && kind == TxnKind.INCOME
+
+    private fun isKeptPayer(key: String?) = key != null && rules.all()[KEEP_PREFIX + key] == KEEP
+
     fun confirm(id: String, categoryId: String? = null): Transaction? {
         val t = update(id) { it.copy(status = TxnStatus.CONFIRMED, categoryId = categoryId ?: it.categoryId, possibleDuplicateOf = null) }
         if (t != null && categoryId != null) teach(keyOf(t), categoryId)
@@ -305,12 +343,24 @@ class ExpenseEngine(
         return others
     }
 
-    /** Removes a spend the user added by hand. Bank-reported ones can only be marked "not a spend". */
-    fun deleteManual(id: String): Boolean {
-        val t = store.get(id) ?: return false
-        if (SourceType.MANUAL !in t.sourceTypes) return false
+    /**
+     * Deletes any transaction (own entry or bank/app-reported). The messages behind it are remembered
+     * by id so "Import last 6 months" or a repeated alert won't create it again. Returns what was
+     * deleted, for Undo ([undoDelete]).
+     */
+    fun delete(id: String): Transaction? {
+        val t = store.get(id) ?: return null
+        store.addDeletedEvents(t.sourceEventIds)
         store.delete(id)
-        return true
+        // Anything that pointed at it as a possible duplicate no longer has a twin.
+        store.all().filter { it.possibleDuplicateOf == id }.forEach { store.upsert(it.copy(possibleDuplicateOf = null)) }
+        return t
+    }
+
+    /** Puts a deleted transaction back exactly as it was. */
+    fun undoDelete(t: Transaction) {
+        store.removeDeletedEvents(t.sourceEventIds)
+        store.upsert(t)
     }
 
     /**
@@ -327,6 +377,11 @@ class ExpenseEngine(
     fun refreshDrafts(): Int {
         var changed = 0
         for (t in store.all()) {
+            if (isMisreadReceivedMoney(t)) {
+                store.upsert(asReceivedMoney(t))
+                changed++
+                continue
+            }
             if (t.status != TxnStatus.DRAFT) continue
             var u = t
             val brand = MerchantNames.brand(t.merchant)
@@ -342,6 +397,27 @@ class ExpenseEngine(
             }
         }
         return changed
+    }
+
+    /**
+     * Before 20 Dec 2026 a PhonePe "<name> sent ₹X to you." notification was read as a ₹X payment
+     * *to "you"*. Payment apps never notify for money you pay, so it was really money received.
+     * At start it becomes a To review "money received" card (the user keeps or deletes it); if the
+     * bank SMS for the same credit is already there, it's marked as a possible duplicate (Merge).
+     */
+    private fun isMisreadReceivedMoney(t: Transaction): Boolean =
+        t.sourceTypes == setOf(SourceType.NOTIFICATION) && t.direction == Direction.DEBIT &&
+            t.merchant?.trim()?.trimEnd('.')?.equals("you", ignoreCase = true) == true
+
+    private fun asReceivedMoney(t: Transaction): Transaction {
+        val twin = store.all().firstOrNull {
+            it.id != t.id && it.direction == Direction.CREDIT && it.amount == t.amount &&
+                kotlin.math.abs(it.occurredAtMillis - t.occurredAtMillis) <= 10 * 60 * 1000L
+        }
+        return t.copy(
+            direction = Direction.CREDIT, kind = TxnKind.INCOME, merchant = null, merchantKey = null, categoryId = null,
+            status = TxnStatus.DRAFT, possibleDuplicateOf = twin?.id,
+        )
     }
 
     /** Your rules first, then known brands, then shop-type words, then the built-in dictionary. */
@@ -375,6 +451,7 @@ class ExpenseEngine(
     fun backupData(ownerNames: List<String>, nowMillis: Long) = com.chamansahu.kuberlekh.core.backup.BackupData(
         createdAtMillis = nowMillis,
         transactions = store.all(),
+        deletedEventIds = store.deletedEventIds().toList(),
         categoryRules = rules.all().toMap(),
         payeeNames = rules.names().toMap(),
         customCategories = rules.customCategories(),
@@ -389,6 +466,7 @@ class ExpenseEngine(
     fun restoreBackup(d: com.chamansahu.kuberlekh.core.backup.BackupData): Int {
         enricher.clear()
         store.replaceAll(d.transactions.distinctBy { it.id })
+        store.addDeletedEvents(d.deletedEventIds)
         rules.replaceAll(d.categoryRules, d.payeeNames, d.customCategories)
         CategoryCatalog.setCustom(rules.customCategories())
         setOwnerNames(d.ownerNames)
@@ -451,7 +529,9 @@ class ExpenseEngine(
             id = ids.next(), amount = a.amount, myShare = a.amount, direction = a.direction, kind = kind,
             mode = a.mode, accountLast4 = a.accountLast4, merchant = merchant, institution = a.institution, merchantKey = key,
             categoryId = categoryFor(a.counterparty), occurredAtMillis = a.occurredAtMillis,
-            status = TxnStatus.DRAFT, sourceEventIds = listOf(a.eventId), sourceTypes = setOf(a.source),
+            // Money from someone the user already chose to keep: no card.
+            status = if (a.direction == Direction.CREDIT && kind == TxnKind.INCOME && isKeptPayer(key)) TxnStatus.CONFIRMED else TxnStatus.DRAFT,
+            sourceEventIds = listOf(a.eventId), sourceTypes = setOf(a.source),
             reference = a.reference,
             confidence = if (a.kind == TxnKind.UNKNOWN) minOf(a.confidence, 0.6) else a.confidence,
         )
@@ -487,6 +567,10 @@ class ExpenseEngine(
 }
 
 const val REVIEW_WINDOW_DAYS = 30
+
+/** Learned "keep money from this payer" rules live in the rule store under this key prefix. */
+private const val KEEP_PREFIX = "in:"
+private const val KEEP = "@keep"
 private const val DAY_MILLIS = 86_400_000L
 
 /** A merchant said "paid" but no bank alert came: always ask the user. */
