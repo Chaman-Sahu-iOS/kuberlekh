@@ -21,10 +21,27 @@ import com.chamansahu.kuberlekh.core.model.TxnStatus
  */
 class SqlTransactionStore(driver: SqlDriver) : TransactionStore {
     private val queries = KuberLekhDb(driver).txnQueries
+    private val deletedQueries = KuberLekhDb(driver).deletedEventQueries
     private val cache = LinkedHashMap<String, Transaction>()
+    private val deleted = HashSet<String>()
 
     init {
         queries.selectAll().executeAsList().forEach { row -> toModel(row)?.let { cache[it.id] = it } }
+        deleted += deletedQueries.selectAllDeleted().executeAsList()
+    }
+
+    override fun deletedEventIds(): Set<String> = deleted
+
+    override fun addDeletedEvents(ids: Collection<String>) {
+        if (ids.isEmpty()) return
+        deletedQueries.transaction { ids.forEach { deletedQueries.insertDeleted(it) } }
+        deleted += ids
+    }
+
+    override fun removeDeletedEvents(ids: Collection<String>) {
+        if (ids.isEmpty()) return
+        deletedQueries.transaction { ids.forEach { deletedQueries.removeDeleted(it) } }
+        deleted -= ids.toSet()
     }
 
     override fun all(): List<Transaction> = cache.values.toList()
@@ -41,15 +58,21 @@ class SqlTransactionStore(driver: SqlDriver) : TransactionStore {
     }
 
     override fun clear() {
-        queries.deleteAll()
+        queries.transaction {
+            queries.deleteAll()
+            deletedQueries.deleteAllDeleted()
+        }
         cache.clear()
+        deleted.clear()
     }
 
     override fun replaceAll(txns: List<Transaction>) {
         queries.transaction {
             queries.deleteAll()
+            deletedQueries.deleteAllDeleted()
             txns.forEach { queries.upsert(toRow(it)) }
         }
+        deleted.clear()
         cache.clear()
         txns.forEach { cache[it.id] = it }
     }

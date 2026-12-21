@@ -14,10 +14,13 @@ enum class ReviewReason {
     NEW_PAYEE,
     /** A format the app only partly trusts. */
     NOT_SURE,
+    /** Money someone sent you: keep it, or delete it if it shouldn't be tracked. */
+    MONEY_RECEIVED,
 }
 
 fun Transaction.reviewReason(): ReviewReason = when {
     possibleDuplicateOf != null -> ReviewReason.POSSIBLE_DUPLICATE
+    direction == com.chamansahu.kuberlekh.core.model.Direction.CREDIT -> ReviewReason.MONEY_RECEIVED
     enriched && confidence <= 0.6 -> ReviewReason.NO_BANK_ALERT // see UNCONFIRMED_MERCHANT_PAYMENT
     merchant.isNullOrBlank() -> ReviewReason.NO_PAYEE
     categoryId == null -> ReviewReason.NEW_PAYEE

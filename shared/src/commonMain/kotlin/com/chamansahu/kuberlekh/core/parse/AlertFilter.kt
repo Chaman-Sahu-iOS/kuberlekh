@@ -3,7 +3,7 @@ package com.chamansahu.kuberlekh.core.parse
 import com.chamansahu.kuberlekh.core.model.RawEvent
 import com.chamansahu.kuberlekh.core.model.SourceType
 
-enum class DropReason { EMPTY, UNKNOWN_SENDER, OTP, PROMOTIONAL, NOT_FINANCIAL, INFORMATIONAL }
+enum class DropReason { EMPTY, UNKNOWN_SENDER, OTP, PROMOTIONAL, NOT_FINANCIAL, INFORMATIONAL, DELETED_BY_USER }
 
 sealed interface FilterResult {
     data object Accept : FilterResult

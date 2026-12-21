@@ -1,5 +1,6 @@
 package com.chamansahu.kuberlekh.ui.activity
 
+import com.chamansahu.kuberlekh.core.insights.amountSign
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -105,7 +106,13 @@ fun ActivityScreen(state: AppState, contentPadding: PaddingValues, onOpen: (Stri
                     color = MaterialTheme.colorScheme.secondary,
                 )
             }
-            items(review, key = { "r-" + it.id }) { t -> ReviewCard(t, state, onOpen) }
+            // Same-kind cards are grouped into one card so the list stays short.
+            val noPayee = review.filter { it.reviewReason() == ReviewReason.NO_PAYEE }
+            val received = review.filter { it.reviewReason() == ReviewReason.MONEY_RECEIVED }
+            if (received.size > 1) item(key = "g-received") { ReceivedGroupCard(received, state, onOpen) }
+            if (noPayee.size > 1) item(key = "g-nopayee") { NoPayeeGroupCard(noPayee, state, onOpen) }
+            val single = review.filterNot { (received.size > 1 && it in received) || (noPayee.size > 1 && it in noPayee) }
+            items(single, key = { "r-" + it.id }) { t -> ReviewCard(t, state, onOpen) }
         }
 
         if (olderCount > 0) {
@@ -163,13 +170,23 @@ private fun ReviewCard(t: Transaction, state: AppState, onOpen: (String) -> Unit
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Text(
-                (if (t.kind == TxnKind.REFUND) "+" else "") + t.myShare.format(),
+                t.amountSign() + t.myShare.format(),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
             )
         }
         // Where it came from and how it was paid: "HDFC Bank · Card ··7123", "SBI · UPI · A/c ··3346"
         Text(sourceLine(t), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+        // Money someone sent you: no category, just keep it or delete it (Undo on the snackbar).
+        if (reason == ReviewReason.MONEY_RECEIVED) {
+            Text(reasonText(reason, t), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { state.delete(t.id) }, modifier = Modifier.weight(1f)) { Text("Delete") }
+                Button(onClick = { state.keepReceived(t.id) }, modifier = Modifier.weight(1f)) { Text("Keep") }
+            }
+            return@SectionCard
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Dot(AppColors.group(CategoryCatalog.groupOf(t.categoryId)))
             Spacer(Modifier.width(8.dp))
@@ -227,6 +244,9 @@ private fun reasonText(reason: ReviewReason, t: Transaction): String = when (rea
     ReviewReason.NO_PAYEE -> "The bank SMS doesn't say who was paid. What was it for?"
     ReviewReason.NEW_PAYEE -> "First time paying ${prettyMerchant(t.merchant)}. Pick a category once; next time it's automatic."
     ReviewReason.NOT_SURE -> "Not fully sure about this one. Confirm or pick another category."
+    ReviewReason.MONEY_RECEIVED ->
+        (if (t.merchant.isNullOrBlank()) "Money received." else "Money received from ${prettyMerchant(t.merchant)}.") +
+            " Keep it, or delete it if you don't want to track it. It never counts as spending. Once you keep money from someone, their next payments are kept automatically."
 }
 
 @OptIn(ExperimentalLayoutApi::class)
