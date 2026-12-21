@@ -1,5 +1,6 @@
 package com.chamansahu.kuberlekh.core
 
+import com.chamansahu.kuberlekh.core.categorize.Categories
 import com.chamansahu.kuberlekh.core.categorize.CategoryCatalog
 import com.chamansahu.kuberlekh.core.categorize.CategoryInfo
 import com.chamansahu.kuberlekh.core.categorize.CategoryRuleStore
@@ -248,8 +249,11 @@ class ExpenseEngine(
      * automatically (no card). Nothing is guessed: a payer is only learned after the user keeps one.
      * Returns how many other waiting cards from that payer were kept too.
      */
-    fun keepReceived(id: String): Int {
-        val t = update(id) { it.copy(status = TxnStatus.CONFIRMED, possibleDuplicateOf = null) } ?: return 0
+    fun keepReceived(id: String, categoryId: String? = null): Int {
+        val t = update(id) {
+            it.copy(status = TxnStatus.CONFIRMED, possibleDuplicateOf = null, categoryId = categoryId ?: it.categoryId)
+        } ?: return 0
+        if (categoryId != null) teachMoneyIn(keyOf(t), categoryId)
         if (t.moneyRoleIsReceived().not()) return 0
         val key = keyOf(t) ?: return 0
         rules.put(KEEP_PREFIX + key, KEEP)
@@ -261,6 +265,70 @@ class ExpenseEngine(
             others++
         }
         return others
+    }
+
+    /**
+     * The user corrects what a transaction is: "Not a refund" (refund → money received, so it no longer
+     * reduces spending) or "Count as a spend" (a transfer that was really a payment). Remembered for
+     * the payee, so their next one follows the user's choice. Returns false if the change doesn't fit.
+     */
+    fun changeKind(id: String, kind: TxnKind): Boolean {
+        val t = store.get(id) ?: return false
+        if (!kindChangeAllowed(t.direction, t.kind, kind)) return false
+        val changed = t.copy(kind = kind, status = TxnStatus.CONFIRMED, possibleDuplicateOf = null)
+        // A refund keeps the shop's spend category; money in gets a "Money in" category (or none).
+        val cat = if (isMoneyIn(changed)) moneyInRule(keyOf(t)) else categoryFor(t.merchant)
+        store.upsert(changed.copy(categoryId = cat))
+        keyOf(t)?.let { rules.put(kindRuleKey(t.direction, it), kind.name) }
+        return true
+    }
+
+    /** Money coming in that isn't a refund: gets "Money in" categories, never spend ones. */
+    private fun isMoneyIn(t: Transaction) = t.direction == Direction.CREDIT && t.kind != TxnKind.REFUND
+
+    private fun moneyInRule(key: String?): String? = key?.let { rules.all()[MONEY_IN_PREFIX + it] }
+
+    /**
+     * Learns the "Money in" category for a payer ("SANJEET KUMAR" → From friends & family) and applies
+     * it to their other unconfirmed credits. Kept apart from spend rules: paying Sanjeet and being
+     * paid by him can have different categories.
+     */
+    private fun teachMoneyIn(key: String?, categoryId: String): Int {
+        if (key == null) return 0
+        rules.put(MONEY_IN_PREFIX + key, categoryId)
+        var changed = 0
+        for (o in store.all()) {
+            if (o.status != TxnStatus.DRAFT || !isMoneyIn(o) || keyOf(o) != key || o.categoryId == categoryId) continue
+            store.upsert(o.copy(categoryId = categoryId))
+            changed++
+        }
+        return changed
+    }
+
+    /**
+     * Category for new money in. Only what the user taught or what is certain: meal-card loads,
+     * investment money back, your own accounts, card bill payments. Anything else waits for the user.
+     */
+    private fun moneyInCategory(a: ParsedAlert, kind: TxnKind, key: String?, brand: MerchantNames.Brand?): String? =
+        moneyInRule(key) ?: when {
+            a.templateId.startsWith("pluxee.meal.credit") -> Categories.IN_ALLOWANCE
+            kind == TxnKind.TRANSFER && brand?.kind == TxnKind.TRANSFER -> Categories.IN_INVESTMENT
+            kind == TxnKind.TRANSFER -> Categories.IN_OWN
+            kind == TxnKind.CARD_BILL_PAYMENT -> Categories.IN_CARD
+            else -> null
+        }
+
+    private fun kindChangeAllowed(dir: Direction, from: TxnKind, to: TxnKind) = when (dir) {
+        Direction.CREDIT -> setOf(from, to) == setOf(TxnKind.REFUND, TxnKind.INCOME)
+        Direction.DEBIT -> from == TxnKind.TRANSFER && to == TxnKind.SPEND
+    }
+
+    private fun kindRuleKey(dir: Direction, key: String) = "kind:${dir.name}:$key"
+
+    /** The kind the user taught for this payee and direction, if any (and still a valid change). */
+    private fun learnedKind(dir: Direction, parsed: TxnKind, key: String?): TxnKind {
+        val taught = key?.let { rules.all()[kindRuleKey(dir, it)] }?.let { n -> TxnKind.entries.firstOrNull { it.name == n } } ?: return parsed
+        return if (kindChangeAllowed(dir, parsed, taught)) taught else parsed
     }
 
     private fun Transaction.moneyRoleIsReceived() = direction == Direction.CREDIT && kind == TxnKind.INCOME
@@ -339,7 +407,9 @@ class ExpenseEngine(
                 others++
             }
         }
-        if (e.categoryId != null && e.categoryId != t.categoryId) others += teach(key, e.categoryId)
+        if (e.categoryId != null && e.categoryId != t.categoryId) {
+            others += if (isMoneyIn(t)) teachMoneyIn(key, e.categoryId) else teach(key, e.categoryId)
+        }
         return others
     }
 
@@ -387,10 +457,19 @@ class ExpenseEngine(
             val brand = MerchantNames.brand(t.merchant)
             if (brand != null) {
                 if (brand.kind != null && t.direction == Direction.DEBIT && t.kind == TxnKind.SPEND) u = u.copy(kind = brand.kind)
+                // Unconfirmed money in from a shop = refund; from an investment app = transfer (older saves).
+                if (t.direction == Direction.CREDIT && t.kind == TxnKind.INCOME) {
+                    if (brand.kind == TxnKind.TRANSFER) u = u.copy(kind = TxnKind.TRANSFER)
+                    else if (brand.kind == null && brand.categoryId != null) u = u.copy(kind = TxnKind.REFUND)
+                }
                 val head = t.merchant!!.substringBefore(" · ")
                 if (head != brand.name) u = u.copy(merchant = brand.name + t.merchant.removePrefix(head))
             }
-            if (u.categoryId == null) u = u.copy(categoryId = categoryFor(u.merchant))
+            if (isMoneyIn(u)) {
+                // Older saves gave money in a spend category ("credited from SHIVA MEDICAL"): clear it.
+                val want = moneyInRule(keyOf(u)) ?: u.categoryId?.takeIf { CategoryCatalog.isMoneyIn(it) }
+                if (u.categoryId != want) u = u.copy(categoryId = want)
+            } else if (u.categoryId == null) u = u.copy(categoryId = categoryFor(u.merchant))
             if (u != t) {
                 store.upsert(u)
                 changed++
@@ -522,13 +601,25 @@ class ExpenseEngine(
         val brand = MerchantNames.brand(a.counterparty)
         val baseKind = if (a.kind == TxnKind.UNKNOWN && a.direction == Direction.DEBIT) TxnKind.SPEND else a.kind
         // "DREAMPLUG TECHN" (CRED) is a card bill, "SHAREMARKET" an investment: not spending.
-        val kind = if (brand?.kind != null && a.direction == Direction.DEBIT && baseKind == TxnKind.SPEND) brand.kind else baseKind
+        val kind0 = if (brand?.kind != null && a.direction == Direction.DEBIT && baseKind == TxnKind.SPEND) brand.kind else baseKind
         val key = MerchantNames.key(a.counterparty)
         val merchant = key?.let { rules.names()[it] } ?: brand?.name ?: a.counterparty
+        // Money in from a known shop/app is money back (refund), from an investment app a transfer;
+        // from a person it stays "money received" and never reduces spending.
+        val kind1 = if (a.direction == Direction.CREDIT && kind0 == TxnKind.INCOME && brand != null) {
+            when (brand.kind) {
+                TxnKind.TRANSFER -> TxnKind.TRANSFER
+                null -> if (brand.categoryId != null) TxnKind.REFUND else kind0
+                else -> kind0
+            }
+        } else kind0
+        val kind = learnedKind(a.direction, kind1, key)
         return Transaction(
             id = ids.next(), amount = a.amount, myShare = a.amount, direction = a.direction, kind = kind,
             mode = a.mode, accountLast4 = a.accountLast4, merchant = merchant, institution = a.institution, merchantKey = key,
-            categoryId = categoryFor(a.counterparty), occurredAtMillis = a.occurredAtMillis,
+            categoryId = if (a.direction == Direction.CREDIT && kind != TxnKind.REFUND) moneyInCategory(a, kind, key, brand)
+                else categoryFor(a.counterparty),
+            occurredAtMillis = a.occurredAtMillis,
             // Money from someone the user already chose to keep: no card.
             status = if (a.direction == Direction.CREDIT && kind == TxnKind.INCOME && isKeptPayer(key)) TxnStatus.CONFIRMED else TxnStatus.DRAFT,
             sourceEventIds = listOf(a.eventId), sourceTypes = setOf(a.source),
@@ -558,7 +649,7 @@ class ExpenseEngine(
             reference = t.reference ?: a.reference,
             mode = if (t.mode == PaymentMode.UNKNOWN) a.mode else t.mode,
             merchant = merchant,
-            categoryId = t.categoryId ?: categoryFor(a.counterparty),
+            categoryId = t.categoryId ?: if (isMoneyIn(t)) moneyInRule(MerchantNames.key(a.counterparty)) else categoryFor(a.counterparty),
             sourceEventIds = (t.sourceEventIds + a.eventId).distinct(),
             sourceTypes = t.sourceTypes + a.source,
             confidence = maxOf(t.confidence, a.confidence),
@@ -570,6 +661,8 @@ const val REVIEW_WINDOW_DAYS = 30
 
 /** Learned "keep money from this payer" rules live in the rule store under this key prefix. */
 private const val KEEP_PREFIX = "in:"
+/** Learned "Money in" category per payer. */
+private const val MONEY_IN_PREFIX = "cr:"
 private const val KEEP = "@keep"
 private const val DAY_MILLIS = 86_400_000L
 

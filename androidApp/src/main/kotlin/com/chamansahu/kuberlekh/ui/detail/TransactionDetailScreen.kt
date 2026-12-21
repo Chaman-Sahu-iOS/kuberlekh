@@ -1,5 +1,8 @@
 package com.chamansahu.kuberlekh.ui.detail
 
+import com.chamansahu.kuberlekh.core.insights.amountSign
+import com.chamansahu.kuberlekh.core.insights.moneyRole
+import com.chamansahu.kuberlekh.core.insights.MoneyRole
 import com.chamansahu.kuberlekh.ui.category.NewCategoryChip
 import android.app.DatePickerDialog
 import androidx.activity.compose.BackHandler
@@ -71,6 +74,7 @@ fun TransactionDetailScreen(state: AppState, id: String, contentPadding: Padding
         return
     }
     val manual = SourceType.MANUAL in t.sourceTypes
+    val role = t.moneyRole()
     val context = LocalContext.current
 
     var name by remember(id) { mutableStateOf(prettyMerchant(t.merchant).takeIf { t.merchant != null } ?: "") }
@@ -109,6 +113,7 @@ fun TransactionDetailScreen(state: AppState, id: String, contentPadding: Padding
                 when {
                     t.status == TxnStatus.IGNORED -> "Not a spend"
                     t.needsReview -> "To review"
+                    role == MoneyRole.RECEIVED -> "Kept"
                     else -> "Confirmed"
                 },
                 style = MaterialTheme.typography.labelLarge,
@@ -126,18 +131,24 @@ fun TransactionDetailScreen(state: AppState, id: String, contentPadding: Padding
                     Text("${dayOf(t.occurredAtMillis)} · ${timeOf(t.occurredAtMillis)}", style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Text((if (t.kind == TxnKind.REFUND) "+" else "") + t.amount.format(), style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.ExtraBold)
+                Text(t.amountSign() + t.amount.format(), style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = when (role) {
+                        MoneyRole.REFUND, MoneyRole.RECEIVED -> AppColors.good
+                        MoneyRole.NOT_COUNTED -> MaterialTheme.colorScheme.outline
+                        MoneyRole.SPEND -> MaterialTheme.colorScheme.onSurface
+                    })
             }
-            Detail("Paid with", sourceLine(t))
+            Detail(if (t.direction == com.chamansahu.kuberlekh.core.model.Direction.CREDIT) "Received in" else "Paid with", sourceLine(t))
             Detail("Type", when (t.kind) {
                 TxnKind.SPEND -> "Spend"
                 TxnKind.REFUND -> "Refund"
                 TxnKind.TRANSFER -> "Transfer (not counted as spending)"
                 TxnKind.CARD_BILL_PAYMENT -> "Card bill payment (not counted again)"
-                TxnKind.INCOME -> "Money received"
+                TxnKind.INCOME -> "Money received (not counted as spending)"
                 TxnKind.UNKNOWN -> "Unknown"
             })
+            if (t.kind == TxnKind.REFUND) Detail("Spending", "Reduces your spending by this amount")
             Detail("Reported by", t.sourceTypes.joinToString(" + ") {
                 when (it) {
                     SourceType.SMS -> "Bank SMS"
@@ -186,21 +197,27 @@ fun TransactionDetailScreen(state: AppState, id: String, contentPadding: Padding
             )
         }
 
-        // Category
-        SectionCard {
-            Text("Category", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-            val choices = if (showAllCategories) CategoryCatalog.all.filter { it.id != CategoryCatalog.UNCATEGORISED }
-            else (listOfNotNull(categoryId) + state.frequentCategories()).distinct().take(8).map { CategoryCatalog.info(it) }
+        // Category: spend categories for spends and refunds, "Money in" ones for other credits.
+        // Debit transfers and card bills have none.
+        val moneyIn = t.direction == com.chamansahu.kuberlekh.core.model.Direction.CREDIT && t.kind != TxnKind.REFUND
+        if (role == MoneyRole.SPEND || role == MoneyRole.REFUND || t.status == TxnStatus.IGNORED || moneyIn) SectionCard {
+            Text(if (moneyIn) "Money in category" else "Category", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            val choices = when {
+                moneyIn -> CategoryCatalog.moneyIn
+                showAllCategories -> CategoryCatalog.all.filter { it.id != CategoryCatalog.UNCATEGORISED }
+                else -> (listOfNotNull(categoryId) + state.frequentCategories()).distinct().take(8).map { CategoryCatalog.info(it) }
+            }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 choices.forEach { c ->
                     FilterChip(selected = categoryId == c.id, onClick = { categoryId = c.id },
                         label = { Text(c.short) }, leadingIcon = { Dot(AppColors.group(c.group)) })
                 }
-                if (!showAllCategories) TextButton(onClick = { showAllCategories = true }) { Text("All categories") }
+                if (moneyIn) NewCategoryChip(state, moneyIn = true) { categoryId = it }
+                else if (!showAllCategories) TextButton(onClick = { showAllCategories = true }) { Text("All categories") }
                 else NewCategoryChip(state) { categoryId = it }
             }
             if (!manual) {
-                Text("Future payments to this payee will use the same category.", style = MaterialTheme.typography.labelSmall,
+                Text(if (moneyIn) "Future money from this payer will use the same category." else "Future payments to this payee will use the same category.", style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -222,10 +239,17 @@ fun TransactionDetailScreen(state: AppState, id: String, contentPadding: Padding
         ) { Text("Save") }
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (t.status == TxnStatus.IGNORED) {
-                OutlinedButton(onClick = { state.restore(id) }) { Text("Count it as a spend again") }
-            } else {
-                OutlinedButton(onClick = { state.ignore(id); onClose() }) { Text("Not a spend") }
+            // The second button depends on what this is; "Not a spend" only makes sense for spends.
+            when {
+                t.status == TxnStatus.IGNORED ->
+                    OutlinedButton(onClick = { state.restore(id) }) { Text("Count it as a spend again") }
+                t.kind == TxnKind.SPEND ->
+                    OutlinedButton(onClick = { state.ignore(id); onClose() }) { Text("Not a spend") }
+                t.kind == TxnKind.REFUND ->
+                    OutlinedButton(onClick = { state.changeKind(id, TxnKind.INCOME) }) { Text("Not a refund") }
+                t.kind == TxnKind.TRANSFER && t.direction == com.chamansahu.kuberlekh.core.model.Direction.DEBIT ->
+                    OutlinedButton(onClick = { state.changeKind(id, TxnKind.SPEND) }) { Text("Count as a spend") }
+                else -> Unit // money received, card bills: nothing to switch
             }
             TextButton(onClick = { confirmDelete = true }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
         }
