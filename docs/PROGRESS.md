@@ -10,7 +10,7 @@ Update it at the end of every working session (newest entry on top of the log).
 - Visual blueprint (screens, flows, data flow, security): https://claude.ai/artifact/PhTDtfkLN62K6aKwxKiicN
 - Security rules: `docs/SECURITY.md` · Decisions: `docs/DECISIONS.md`
 
-## Where we are (updated 21 Dec 2026)
+## Where we are (updated 22 Dec 2026)
 
 **Android base phase is complete and on `main`** (PR #22 merged `feature/delete-any`, which carries custom-categories → backup → notif-templates → delete-any). Anyone can install it and track spends automatically from bank SMS, or manually. **Gate 1 passed:** 99.9% of bank/card/wallet SMS in Chaman's real data parse correctly, 0 wrong. Debit/credit audit on the full masked corpus: 0 contradictions.
 
@@ -23,6 +23,7 @@ Update it at the end of every working session (newest entry on top of the log).
 | To review | Spends needing a category, possible duplicates, merchant-only payments, money received (Keep / Delete / money-in chips). Same-kind cards grouped ("N payments without a name", "N money received"), › opens details. Learning only, never guessing |
 | Spending rules | Only spends count; only shop/app refunds and reversals reduce spending. Money from people, salary, interest, own transfers, investment money back, card bills never touch "spent". Lists: spends plain, money in green "+", not-counted grey with a tag |
 | Categories | Spend categories + user's own; separate **Money in** group for credits (friends & family, salary, meal card, interest, cashback, investment returns, own account, card bill paid, other + user's own). Learned per payee/payer, separately for paying and receiving |
+| Cash received + reminders | Add screen − Spent / + Received (money in, never spending, learned per name); daily reminder (Settings, off by default, generic text); last-backup date + Home/notification nudges. Branch `feature/cash-received-reminders` |
 | Screens | Home, Activity (review, search + filters, keeps scroll/filters on Back), Add (keypad, voice, past dates), Detail (rename, category, note, type switch: Not a spend / Not a refund / Count as a spend, delete any with Undo), Insights (month, trend, groups, top payees, methods, Money in), Settings (names, app lock, notifications, your categories, backup & export, delete all), first-run setup |
 | Backup & export | Password-protected `.klbackup` (AES-256-GCM + PBKDF2 600k) save/restore via file picker; CSV export (warned, formula-safe) |
 | Security | App lock (biometric / PIN, 30 s), FLAG_SECURE, no INTERNET permission, Android backup off, raw SMS never stored or committed |
@@ -31,10 +32,10 @@ Update it at the end of every working session (newest entry on top of the log).
 
 ## Next steps (in order)
 
-1. **Chaman:** `git checkout main && git pull` (local `main` is behind origin). Start new work from `main`.
-3. **Keep collecting:** leave the notification sample collector on; if a Google Pay / Paytm "received" or a UPI Lite / wallet spend notification shows up, pull, mask and add a template.
-4. **iPhone:** first agree the capture flow with Chaman (Shortcuts "Message" automation for bank SMS as the backbone; notifications only for money received; what the user sets up; limits vs Android), then build SwiftUI screens on the shared core (iOS SQLCipher/Data Protection driver, CommonCrypto/CryptoKit for the same backup format).
-5. **Phase 2 (Split):** a friend paying back their share should lower "your share" of that bill (user links it), not offset total spending.
+1. **Chaman:** `feature/cash-received-reminders` is committed (838c942, on top of `fix/review-pass` 5b0c391). Test on the phone (Add → + Received; Settings → Daily reminder a few minutes ahead; Save backup → "Last backup" today), push both branches, open PRs and merge `fix/review-pass` first, then `feature/cash-received-reminders`.
+2. **Keep collecting:** leave the notification sample collector on; if a Google Pay / Paytm "received" or a UPI Lite / wallet spend notification shows up, pull, mask and add a template.
+3. **iPhone:** first agree the capture flow with Chaman (Shortcuts "Message" automation for bank SMS as the backbone; notifications only for money received; what the user sets up; limits vs Android), then build SwiftUI screens on the shared core (iOS SQLCipher/Data Protection driver, CommonCrypto/CryptoKit for the same backup format).
+4. **Phase 2 (Split):** a friend paying back their share should lower "your share" of that bill (user links it), not offset total spending.
 
 ## Open items / blockers
 
@@ -80,6 +81,7 @@ Working rules: security at every step (`docs/SECURITY.md`); no permission before
 - Daily reminder (`reminder/Reminders.kt`): Settings → Daily reminder switch + time (default 9:00 PM). Asks POST_NOTIFICATIONS only when turned on; inexact daily alarm; re-armed after reboot/update (`ReminderRescheduler`); tap opens Add. Text never has amounts/names: "Any cash spends today? Tap to add." + "N waiting in To review." + weekly backup nudge when overdue. Private lock-screen version.
 - Backup reminders: Settings shows "Last backup: <date> / never" (red when over 30 days); Home card "Back up your data" when no backup in 30 days and 20+ transactions. Home suggests a reminder to people without SMS access ("No thanks" hides it).
 - SECURITY.md: daily reminder section. 155 core tests pass.
+- Build fix: Home's "show backup card / suggest reminder" checks used `remember` inside the LazyColumn body (not a composable context) → moved above the list.
 
 ### 21 Dec 2026 (full review + testing pass)
 - Branch `fix/review-pass` (from `main` 0346ef5). Workspace and repo verified identical (107 source/template files) before review.
