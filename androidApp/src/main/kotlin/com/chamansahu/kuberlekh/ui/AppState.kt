@@ -104,6 +104,29 @@ class AppState(
 
     fun confirm(id: String) { host.write { it.confirm(id) } }
 
+    /** "Leave all uncategorised": marks them reviewed; still counted as spending. */
+    fun confirmAll(ids: List<String>) {
+        host.write { e -> ids.forEach { e.confirm(it) } }
+        notice = "Marked ${ids.size} as reviewed. They stay Uncategorised; you can change any of them later."
+    }
+
+    /** "Keep all" on the money-received group; learns each payer like Keep does. */
+    fun keepAll(ids: List<String>) {
+        host.write { e -> ids.forEach { e.keepReceived(it) } }
+        notice = "Kept ${ids.size}. Future money from these people is kept automatically."
+    }
+
+    /** "Keep" on a money-received card; later money from the same person is kept without a card. */
+    fun keepReceived(id: String) {
+        val name = transaction(id)?.merchant?.let { com.chamansahu.kuberlekh.ui.prettyMerchant(it) }
+        val others = host.write { it.keepReceived(id) }
+        notice = when {
+            name == null -> "Kept."
+            others > 0 -> "Kept, plus $others more from $name. Future money from $name is kept automatically."
+            else -> "Kept. Future money from $name is kept automatically."
+        }
+    }
+
     fun transaction(id: String): Transaction? = host.read { e -> e.transactions().firstOrNull { it.id == id } }
 
     /** Detail screen "Save". Null fields are unchanged. */

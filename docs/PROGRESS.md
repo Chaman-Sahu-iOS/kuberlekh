@@ -60,9 +60,19 @@ Working rules: security at every step (`docs/SECURITY.md`); no permission before
 
 ## Log (newest first)
 
+### 21 Dec 2026 (not-counted look, fewer review cards by learning)
+- List rows: spends plain; money received / refunds green "+"; card bills, transfers, "Not a spend" grey with a tag (shared `insights/MoneyRole.kt`, same rules as the totals).
+- "Sanjeet Kumar" check: his Central Bank credits parse as CREDIT/INCOME and HDFC "Sent … To" as DEBIT/SPEND (both correct); the list row just drew credits like spends. Fixed by the row change.
+- Learning, never guessing: Keep on money received remembers the payer (`in:<key>` = `@keep` rule); their later money is kept with no card.
+- Real data (last 30 days, 27 cards): 15 are Central Bank UPI debits whose SMS has no payee at all (only "via UPI with Ref No."), 8 first-time payees, 2 money received, 2 merchant-without-bank-SMS. Review now groups same-kind cards: one "N payments without a name" card (tap a row → category chips; "Leave all uncategorised") and one "N money received" card (Keep / Delete per row, Keep all). 138 core tests pass.
+
 ### 20 Dec 2026 (delete any transaction)
 - Branch `feature/delete-any` (after `feature/notif-templates`). Delete now on every transaction's detail screen, not only own entries; snackbar Undo puts it back exactly.
-- Deleted bank/app transactions stay deleted: their message ids go to a new `deleted_event` table (ids only, schema v6→v7 `6.sqm`), and ingest drops them (`DropReason.DELETED_BY_USER`) on "Import last 6 months" or a repeated alert. Undo removes the ids; Delete all data clears them; backups carry them (`deletedEventIds`, optional field). Clears "possible duplicate" marks pointing at a deleted item. 132 core tests pass.
+- Deleted bank/app transactions stay deleted: their message ids go to a new `deleted_event` table (ids only, schema v6→v7 `6.sqm`), and ingest drops them (`DropReason.DELETED_BY_USER`) on "Import last 6 months" or a repeated alert. Undo removes the ids; Delete all data clears them; backups carry them (`deletedEventIds`, optional field). Clears "possible duplicate" marks pointing at a deleted item. 
+- Money received (CREDIT/INCOME) now shows as a To review card ("Money received from X") with **Keep** / **Delete** (Undo); never counts as spending. Same 30-day window as spends.
+- Repair: at start, the old wrong ₹X spend to "you" (PhonePe misread) becomes a money-received card; if the bank SMS credit for it exists, it's marked a possible duplicate (Merge). Notification + bank SMS for one credit merge into one entry with the sender's name.
+- Debit/credit audit on the full masked corpus (`build/claude-sim/audit.jar`, prints shapes only): 2,036 parsed transactions, 0 kind/direction contradictions, 0 merged entries mixing debit and credit, amounts all match the text (one-decimal "12345.5" → ₹12,345.50 checked), 0 spends named "you". Mixed-word cases checked by hand (Central Bank "CR" balance, ICICI IMPS own-account, Kotak "transferred to your account") are right. Bank coverage 98.3% overall; the 37 unmatched are merchant SMS, not bank debits/credits. 135 core tests pass.
+- Plan: bank SMS is the source of spends and credits; notification access stays optional, only adds names for money received (and later: UPI Lite / wallet spends without SMS if samples show them).
 
 ### 20 Dec 2026 (notification samples checked)
 - Branch `feature/notif-templates`. 110 real notifications from Chaman's phone (2+ days): GPay/PhonePe/Paytm **do not notify for payments you make**; only money received ("<name>: <name> · sent ₹X to you."). Everything else was ads, loan offers, statements, delivery status. Decision: spends come from bank SMS; notifications are optional and only add the sender's name for money received.

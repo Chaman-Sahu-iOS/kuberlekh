@@ -1,5 +1,9 @@
 package com.chamansahu.kuberlekh.ui
 
+import com.chamansahu.kuberlekh.core.insights.amountSign
+import com.chamansahu.kuberlekh.core.insights.moneyTag
+import com.chamansahu.kuberlekh.core.insights.moneyRole
+import com.chamansahu.kuberlekh.core.insights.MoneyRole
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -76,12 +80,21 @@ fun TransactionRow(t: Transaction, subtitle: String, modifier: Modifier = Modifi
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         }
         Spacer(Modifier.width(8.dp))
-        val refund = t.kind == TxnKind.REFUND
-        Text(
-            (if (refund) "+" else "") + t.myShare.format(),
-            style = MaterialTheme.typography.bodyLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = if (refund) AppColors.good else MaterialTheme.colorScheme.onSurface,
-        )
+        // Spends plain; money in green "+"; anything not counted (card bill, transfer, Not a spend) grey with a tag.
+        val role = t.moneyRole()
+        val color = when (role) {
+            MoneyRole.SPEND -> MaterialTheme.colorScheme.onSurface
+            MoneyRole.REFUND, MoneyRole.RECEIVED -> AppColors.good
+            MoneyRole.NOT_COUNTED -> MaterialTheme.colorScheme.outline
+        }
+        Column(horizontalAlignment = Alignment.End) {
+            Text(
+                t.amountSign() + t.myShare.format(),
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = if (role == MoneyRole.NOT_COUNTED) FontWeight.Normal else FontWeight.SemiBold,
+                color = color,
+            )
+            t.moneyTag()?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = color, maxLines = 1) }
+        }
     }
 }
