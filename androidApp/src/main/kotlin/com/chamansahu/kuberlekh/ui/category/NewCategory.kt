@@ -28,24 +28,25 @@ import com.chamansahu.kuberlekh.ui.theme.AppColors
 
 /** "+ New category" chip; opens [NewCategoryDialog] and hands back the new category's id. */
 @Composable
-fun NewCategoryChip(state: AppState, onCreated: (String) -> Unit) {
+fun NewCategoryChip(state: AppState, moneyIn: Boolean = false, onCreated: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
     AssistChip(onClick = { open = true }, label = { Text("+ New category") })
-    if (open) NewCategoryDialog(state, onDismiss = { open = false }, onCreated = { open = false; onCreated(it) })
+    if (open) NewCategoryDialog(state, moneyIn, onDismiss = { open = false }, onCreated = { open = false; onCreated(it) })
 }
 
 /** Name + group. The group decides the colour and where it shows in Insights. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun NewCategoryDialog(state: AppState, onDismiss: () -> Unit, onCreated: (String) -> Unit) {
+fun NewCategoryDialog(state: AppState, moneyIn: Boolean = false, onDismiss: () -> Unit, onCreated: (String) -> Unit) {
     var name by remember { mutableStateOf("") }
-    var group by remember { mutableStateOf("other") }
+    // A "Money in" category (for credits) or a spend category; the two never mix.
+    var group by remember { mutableStateOf(if (moneyIn) CategoryCatalog.INCOME_GROUP else "other") }
     var touched by remember { mutableStateOf(false) }
     val problem = CategoryCatalog.nameProblem(name)
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("New category") },
+        title = { Text(if (moneyIn) "New money-in category" else "New category") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
@@ -59,9 +60,9 @@ fun NewCategoryDialog(state: AppState, onDismiss: () -> Unit, onCreated: (String
                     supportingText = { if (touched && problem != null) Text(problem) },
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                 )
-                Text("Part of", style = MaterialTheme.typography.labelLarge)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    CategoryCatalog.groupNames.forEach { (id, label) ->
+                if (!moneyIn) Text("Part of", style = MaterialTheme.typography.labelLarge)
+                if (!moneyIn) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    CategoryCatalog.groupNames.filterKeys { it != CategoryCatalog.INCOME_GROUP }.forEach { (id, label) ->
                         FilterChip(
                             selected = group == id,
                             onClick = { group = id },

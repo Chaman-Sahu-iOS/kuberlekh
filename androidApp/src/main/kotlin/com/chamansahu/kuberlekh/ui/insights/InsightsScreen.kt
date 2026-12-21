@@ -174,6 +174,27 @@ fun InsightsScreen(state: AppState, contentPadding: PaddingValues, onOpen: (Stri
                 }
             }
         }
+        // Money in: separate from spending, never subtracted from it.
+        if (r.moneyIn.isNotEmpty()) item {
+            SectionCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Money in", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text("+" + r.moneyInTotal.format(), color = AppColors.good, fontWeight = FontWeight.Bold)
+                }
+                Text("Not counted in spending. Total leaves out your own accounts and card bill payments.",
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val max = (r.moneyIn.maxOfOrNull { it.total.paise } ?: 1L).coerceAtLeast(1L)
+                r.moneyIn.forEach { c ->
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row {
+                            Text(c.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                            Text("+" + c.total.format(), fontWeight = FontWeight.SemiBold, color = AppColors.good)
+                        }
+                        Bar(c.total.paise.toFloat() / max, AppColors.good)
+                    }
+                }
+            }
+        }
         item {
             Hint("Transfers between your accounts, investments, card bill payments and money received are not counted as spending. Refunds reduce it.")
         }

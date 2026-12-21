@@ -60,6 +60,25 @@ Working rules: security at every step (`docs/SECURITY.md`); no permission before
 
 ## Log (newest first)
 
+### 21 Dec 2026 (keep scroll position)
+- Grouped review rows ("payments without a name", "money received") get a › button that opens the details page; tapping the row still shows quick category chips.
+- Opening a transaction (or Settings) and coming back keeps each tab's scroll position, open sections and Insights month: tab content wrapped in `rememberSaveableStateHolder().SaveableStateProvider(tab)` in `KuberLekhApp`. Activity search/filters kept in `AppState.activityFilter`.
+
+### 21 Dec 2026 (money-in categories)
+- New "Money in" category group (green), only for credits that aren't refunds: From friends & family, Salary, Meal card & allowances, Interest & dividends, Cashback & rewards, Investment returns, From your own account, Card bill paid, Other money in. Users can add their own money-in categories. Never shown in spend pickers, never in spending totals. Refunds keep the shop's spend category (they reduce that category).
+- Set automatically only when certain: Pluxee meal-card loads → allowances, investment app credits → investment returns, own-account transfers → own account, card payment credits → card bill paid. Everything else waits for the user; their pick is learned per payer (`cr:<key>` rule, separate from spend rules) and applied to that payer's other unconfirmed credits.
+- UI: money-received card/group rows have one-tap money-in chips (pick = keep + learn); detail screen shows "Money in category"; Insights has a "Money in" section (total excludes own accounts and card bill payments). 146 core tests pass.
+
+### 21 Dec 2026 (what reduces spending)
+- Rule (decided with Chaman): only money back from shops/apps reduces spending (refunds, failed-payment reversals). Money from people (friends paying back, gifts), salary/meal-card loads, interest, own transfers, investment redemptions, card bills never touch "spent". ₹3,000 spent + ₹2,500 from a friend stays ₹3,000 spent.
+- Engine: a UPI/bank credit from a known brand (Zepto, Flipkart, Amazon, Swiggy…) becomes REFUND; from an investment brand (Zerodha, Groww…) TRANSFER; from a person stays INCOME. Applied to new credits and unconfirmed older ones; user corrections ("Not a refund") still win per payee.
+- Real data check: all 81 template refunds are merchant refunds/reversals; 4 UPI credits from shops became refunds, 3 Zerodha credits transfers; 0 contradictions. 144 core tests pass.
+- Later (Phase 2, Split): a friend paying back their share should lower "your share" of that bill, linked by the user, not offset total spending.
+
+### 21 Dec 2026 (detail screen by type)
+- Detail screen actions now depend on the type: spends "Not a spend"; refunds "Not a refund" (→ money received, stops reducing spending); debit transfers "Count as a spend"; money received and card bills have no switch (only Delete). No category section for money received / transfers / card bills. Amount colour + sign match the list; credits say "Received in".
+- `ExpenseEngine.changeKind()` (refund↔income for credits, transfer→spend for debits only) is remembered per payee (`kind:<DIR>:<key>` rule), so their next one follows. 141 core tests pass (runner now also includes KeepReceivedTest and ChangeKindTest).
+
 ### 21 Dec 2026 (not-counted look, fewer review cards by learning)
 - List rows: spends plain; money received / refunds green "+"; card bills, transfers, "Not a spend" grey with a tag (shared `insights/MoneyRole.kt`, same rules as the totals).
 - "Sanjeet Kumar" check: his Central Bank credits parse as CREDIT/INCOME and HDFC "Sent … To" as DEBIT/SPEND (both correct); the list row just drew credits like spends. Fixed by the row change.
