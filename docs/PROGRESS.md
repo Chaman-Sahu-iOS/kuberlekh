@@ -34,7 +34,7 @@ Update it at the end of every working session (newest entry on top of the log).
 
 1. **Chaman:** `feature/cash-received-reminders` is committed (838c942, on top of `fix/review-pass` 5b0c391). Test on the phone (Add → + Received; Settings → Daily reminder a few minutes ahead; Save backup → "Last backup" today), push both branches, open PRs and merge `fix/review-pass` first, then `feature/cash-received-reminders`.
 2. **Keep collecting:** leave the notification sample collector on; if a Google Pay / Paytm "received" or a UPI Lite / wallet spend notification shows up, pull, mask and add a template.
-3. **iPhone:** first agree the capture flow with Chaman (Shortcuts "Message" automation for bank SMS as the backbone; notifications only for money received; what the user sets up; limits vs Android), then build SwiftUI screens on the shared core (iOS SQLCipher/Data Protection driver, CommonCrypto/CryptoKit for the same backup format).
+3. **iPhone:** plan is in the Claude Doc "KuberLekh iPhone build plan" (https://claude.ai/artifact/Y4XJDjCV3yHTwGfx1KsH4T); first agree the capture flow with Chaman (Shortcuts "Message" automation for bank SMS as the backbone; notifications only for money received; what the user sets up; limits vs Android), then build SwiftUI screens on the shared core (iOS SQLCipher/Data Protection driver, CommonCrypto/CryptoKit for the same backup format).
 4. **Phase 2 (Split):** a friend paying back their share should lower "your share" of that bill (user links it), not offset total spending.
 
 ## Open items / blockers
@@ -74,6 +74,11 @@ adb pair <ip>:<pair-port>   &&   adb connect <ip>:<connect-port>
 Working rules: security at every step (`docs/SECURITY.md`); no permission before its feature; all money logic in `shared/` (never in UI code); amounts are integer paise; templates are JSON data, regenerate the Kotlin copy with `tools/gen_bundled_templates.py` after edits.
 
 ## Log (newest first)
+
+### 22 Dec 2026 (Insights tap-through + iPhone plan)
+- Branch `feature/insights-entries` (on top of `feature/cash-received-reminders`). Insights: tap a category inside a group, or a Money in line, to see its entries (count shown on each line) and open their details; updated hints ("Only spends count…"). `CategoryLine.transactionIds` added in the shared report. 155 core tests pass.
+- iPhone build plan written (Claude Doc "KuberLekh iPhone build plan"): Shortcuts automation + "Log bank message" App Intent as the SMS backbone, same shared core and `.klbackup` format (Android backup restores on iPhone), 6 phases starting with a spike, and the checklist of what Chaman provides first (Xcode, XcodeGen, iPhone iOS 17+, Apple ID, sender screenshot, test automation, Developer Program decision).
+- Visual progress board artifact: https://claude.ai/artifact/FTdWNzPk8vkeqCwJDg4SKm
 
 ### 21 Dec 2026 (cash received + reminders)
 - Branch `feature/cash-received-reminders` (from `fix/review-pass`).

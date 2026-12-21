@@ -21,7 +21,13 @@ data class GroupLine(
     val change: Money get() = total - previous
 }
 
-data class CategoryLine(val categoryId: String?, val name: String, val total: Money)
+data class CategoryLine(
+    val categoryId: String?,
+    val name: String,
+    val total: Money,
+    /** Entries behind this line, latest first (tap a line in Insights to see them). */
+    val transactionIds: List<String> = emptyList(),
+)
 
 data class MerchantLine(val name: String, val total: Money, val count: Int, val transactionIds: List<String>)
 
@@ -94,7 +100,7 @@ object MonthInsights {
                 total = sum(list),
                 previous = prevByGroup[g] ?: Money.ZERO,
                 categories = list.groupBy { it.categoryId }
-                    .map { (c, l) -> CategoryLine(c, if (c == null) "Uncategorised" else CategoryCatalog.info(c).short, sum(l)) }
+                    .map { (c, l) -> CategoryLine(c, if (c == null) "Uncategorised" else CategoryCatalog.info(c).short, sum(l), l.sortedByDescending { it.occurredAtMillis }.map { it.id }) }
                     .filter { it.total.paise > 0 }
                     .sortedByDescending { it.total },
             )
@@ -124,7 +130,7 @@ object MonthInsights {
         }
         fun add(list: List<Transaction>) = list.fold(Money.ZERO) { a, t -> a + t.myShare }
         val moneyIn = credits.groupBy { it.categoryId?.takeIf { c -> CategoryCatalog.isMoneyIn(c) } }
-            .map { (c, l) -> CategoryLine(c, if (c == null) "Not sorted yet" else CategoryCatalog.info(c).short, add(l)) }
+            .map { (c, l) -> CategoryLine(c, if (c == null) "Not sorted yet" else CategoryCatalog.info(c).short, add(l), l.sortedByDescending { it.occurredAtMillis }.map { it.id }) }
             .sortedByDescending { it.total }
         val moneyInTotal = add(credits.filter { it.categoryId != Categories.IN_OWN && it.categoryId != Categories.IN_CARD && it.kind == TxnKind.INCOME })
 
