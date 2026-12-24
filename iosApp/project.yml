@@ -4,11 +4,20 @@ options:
   bundleIdPrefix: com.chamansahu
   deploymentTarget:
     iOS: "17.0"
+# SQLCipher replaces the system SQLite for the shared core's database driver (encrypted database).
+# The Kotlin core is built with linkSqlite=false, so this package is required to link the app.
+packages:
+  SQLCipher:
+    url: https://github.com/sqlcipher/SQLCipher.swift
+    from: "4.6.1"
 targets:
   KuberLekh:
     type: application
     platform: iOS
     sources: [KuberLekh]
+    dependencies:
+      - package: SQLCipher
+        product: SQLCipher
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.chamansahu.kuberlekh
