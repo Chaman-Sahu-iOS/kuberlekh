@@ -1307,12 +1307,13 @@ internal const val BUNDLED_TEMPLATES_JSON: String = """{
       "institution": "Zomato",
       "source": "SMS",
       "sender": "^[A-Z]{2}-ZOMATO",
-      "pattern": "Refund of (?:Rs\\.?|INR|₹)\\s?([\\d,]+(?:\\.\\d{1,2})?)\\s+for your Zomato order",
+      "pattern": "Refund of (?:Rs\\.?|INR|₹)\\s?([\\d,]+(?:\\.\\d{1,2})?)\\s+for your Zomato order(?: from (.+?) has been)?",
       "direction": "CREDIT",
       "kind": "REFUND",
       "mode": "UNKNOWN",
       "groups": {
-        "amount": 1
+        "amount": 1,
+        "counterparty": 2
       },
       "confidence": 0.85,
       "verified": true,

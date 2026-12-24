@@ -10,13 +10,13 @@ Update it at the end of every working session (newest entry on top of the log).
 - Visual blueprint (screens, flows, data flow, security): https://claude.ai/artifact/PhTDtfkLN62K6aKwxKiicN
 - Security rules: `docs/SECURITY.md` · Decisions: `docs/DECISIONS.md`
 
-## Where we are (updated 22 Dec 2026)
+## Where we are (updated 25 Dec 2026)
 
 **Android base phase is complete and on `main`** (PR #22 merged `feature/delete-any`, which carries custom-categories → backup → notif-templates → delete-any). Anyone can install it and track spends automatically from bank SMS, or manually. **Gate 1 passed:** 99.9% of bank/card/wallet SMS in Chaman's real data parse correctly, 0 wrong. Debit/credit audit on the full masked corpus: 0 contradictions.
 
 | Area | Status |
 | --- | --- |
-| Shared KMP core (filter, parser, matcher, enricher, categorizer, learning, self-transfer, insights, search, backup, money roles) | Done, **155 core tests** passing |
+| Shared KMP core (filter, parser, matcher, enricher, categorizer, learning, self-transfer, insights, search, backup, money roles) | Done, **158 core tests** passing |
 | Parser templates (`parser-templates/v1/templates.json`) | 110 templates (103 verified on real SMS; 30 merchant `enrich`) + 48 ignore rules |
 | Encrypted storage (SQLDelight + SQLCipher, Keystore-wrapped key) | Android done; schema **v7** (`1.sqm`–`6.sqm`): txn, category_rule, pending_alert, merchant_alias, custom_category, deleted_event |
 | Capture | Android bank SMS (6-month import + live) = source of spends and credits. Payment-app notifications optional: only "money received" (PhonePe template); apps don't notify for outgoing payments |
@@ -25,9 +25,10 @@ Update it at the end of every working session (newest entry on top of the log).
 | Categories | Spend categories + user's own; separate **Money in** group for credits (friends & family, salary, meal card, interest, cashback, investment returns, own account, card bill paid, other + user's own). Learned per payee/payer, separately for paying and receiving |
 | Cash received + reminders | Add screen − Spent / + Received (money in, never spending, learned per name); daily reminder (Settings, off by default, generic text); last-backup date + Home/notification nudges. Branch `feature/cash-received-reminders` |
 | Screens | Home, Activity (review, search + filters, keeps scroll/filters on Back), Add (keypad, voice, past dates), Detail (rename, category, note, type switch: Not a spend / Not a refund / Count as a spend, delete any with Undo), Insights (month, trend, groups, top payees, methods, Money in), Settings (names, app lock, notifications, your categories, backup & export, delete all), first-run setup |
+| Refund on the way | A shop's "refund initiated" SMS (e.g. Zomato) shows on Home and on the original order as "on the way", never counted; when the bank/card credit arrives it becomes the refund named "Zomato · <restaurant>" in the shop's category; Dismiss = "Not coming"; stops waiting after 10 days. Branch `feature/refund-on-the-way` |
 | Backup & export | Password-protected `.klbackup` (AES-256-GCM + PBKDF2 600k) save/restore via file picker; CSV export (warned, formula-safe) |
 | Security | App lock (biometric / PIN, 30 s), FLAG_SECURE, no INTERNET permission, Android backup off, raw SMS never stored or committed |
-| iOS app | Starter only (`iosApp/project.yml` + SwiftUI demo). Not built yet |
+| iOS app | Spike 1 committed (b004a85): shared engine + SQLCipher database on iPhone; Chaman to build and check on the test iPhone |
 | Backend / sync / split | Not started (Phase 2) |
 
 ## Next steps (in order)
@@ -74,6 +75,13 @@ adb pair <ip>:<pair-port>   &&   adb connect <ip>:<connect-port>
 Working rules: security at every step (`docs/SECURITY.md`); no permission before its feature; all money logic in `shared/` (never in UI code); amounts are integer paise; templates are JSON data, regenerate the Kotlin copy with `tools/gen_bundled_templates.py` after edits.
 
 ## Log (newest first)
+
+### 25 Dec 2026 (refund on the way)
+- Chaman's Zomato refund SMS ("Refund of Rs. 595.79 for your Zomato order from … has been initiated") was held correctly but invisible until the bank credit. Simulated UPI (Zomato VPA, payment gateway) and card reversal: each becomes one REFUND in food.delivery once the credit arrives.
+- `zomato.refund` template now captures the restaurant; refund entries are named "Zomato · <restaurant>" and take the shop's spend category (never a money-in one).
+- Engine: `refundsOnTheWay(now)` (held refund messages within 10 days, linked to the most likely order: same amount, up to 30 days earlier, same shop preferred) and `dismissRefundOnTheWay(id)`. Never counted.
+- Android: Home card "Refund on the way" (shop · restaurant, +amount, waiting until date, Open order, Not coming); detail page of the order shows "Refund of ₹X on the way".
+- New `RefundOnTheWayTest` (3 tests); 158 tests pass.
 
 ### 22 Dec 2026 (iPhone spike, part 1: shared engine + encrypted database)
 - Branch `ios/spike-engine-db` (from `feature/insights-entries`). Not yet built: Chaman builds in Xcode on the test iPhone.

@@ -187,6 +187,40 @@ class ExpenseEngine(
     }
 
     /**
+     * Refunds a shop has announced ("Refund of Rs. 595.79 for your Zomato order … has been initiated")
+     * whose money hasn't reached the bank yet. Shown, never counted: when the bank or card credit
+     * arrives it becomes the refund (with the shop's name) and leaves this list. [forTransactionId] is
+     * the order it most likely refunds (same shop, same amount, up to 30 days earlier), if found.
+     */
+    data class RefundOnTheWay(
+        val id: String,
+        val amount: Money,
+        val shop: String?,
+        val detail: String?,
+        val announcedAtMillis: Long,
+        /** After this the app stops waiting (no bank credit came). */
+        val waitUntilMillis: Long,
+        val forTransactionId: String?,
+    )
+
+    fun refundsOnTheWay(nowMillis: Long): List<RefundOnTheWay> =
+        enricher.waitingRefunds().filter { enricher.waitUntil(it) >= nowMillis }.map { a ->
+            val shopKey = a.institution?.let { MerchantNames.brand(it)?.name ?: it }
+            val order = store.all().filter { t ->
+                t.direction == Direction.DEBIT && t.kind == TxnKind.SPEND && t.status != TxnStatus.IGNORED &&
+                    t.amount == a.amount && t.occurredAtMillis <= a.occurredAtMillis &&
+                    a.occurredAtMillis - t.occurredAtMillis <= 30 * DAY_MILLIS
+            }.sortedWith(compareByDescending<Transaction> { t ->
+                shopKey != null && (t.merchant?.contains(shopKey, ignoreCase = true) == true ||
+                    MerchantNames.brand(t.merchant)?.name == shopKey)
+            }.thenByDescending { it.occurredAtMillis }).firstOrNull()
+            RefundOnTheWay(a.eventId, a.amount, a.institution, a.counterparty, a.occurredAtMillis, enricher.waitUntil(a), order?.id)
+        }
+
+    /** "Not coming" on a refund on the way: stop waiting for it (nothing was counted, so nothing changes). */
+    fun dismissRefundOnTheWay(id: String) = enricher.forget(id)
+
+    /**
      * Merchant payments that never got a bank alert become draft spends (low confidence, so they go to
      * To review). Called on every ingest; the app also calls it when opened.
      */
