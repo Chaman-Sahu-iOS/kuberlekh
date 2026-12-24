@@ -44,8 +44,9 @@ import com.chamansahu.kuberlekh.ui.dayOf
 import com.chamansahu.kuberlekh.ui.theme.AppColors
 
 /**
- * Spend analysis (blueprint S10–S11): any month vs the one before, 6-month trend,
- * category groups (tap for the categories inside), top payees (tap for their spends), payment methods.
+ * Spend analysis (blueprint S10–S11): any month vs the one before, 6-month trend, spending pace vs last
+ * month, day by day, category groups as a donut + list (tap for the categories inside), biggest spends,
+ * top payees (tap for their spends), payment methods, money in.
  */
 @Composable
 fun InsightsScreen(state: AppState, contentPadding: PaddingValues, onOpen: (String) -> Unit = {}) {
@@ -58,6 +59,7 @@ fun InsightsScreen(state: AppState, contentPadding: PaddingValues, onOpen: (Stri
     var openMerchant by rememberSaveable(year, month) { mutableStateOf<String?>(null) }
     // A category line (spending or money in) opened to show its entries.
     var openLine by rememberSaveable(year, month) { mutableStateOf<String?>(null) }
+    var openDay by rememberSaveable(year, month) { mutableStateOf<Int?>(null) }
 
     fun shift(by: Int) {
         val idx = year * 12 + (month - 1) + by
@@ -98,11 +100,18 @@ fun InsightsScreen(state: AppState, contentPadding: PaddingValues, onOpen: (Stri
         // Trend
         item { TrendCard(r, onPick = { y, m -> year = y; month = m }) }
 
+        // Pace and day by day
+        if (r.daily.isNotEmpty() && r.total.paise > 0) {
+            item { PaceCard(r) }
+            item { DayByDayCard(r, state, openDay, onPick = { openDay = it }, onOpen = onOpen) }
+        }
+
         // Categories
         item {
             SectionCard {
                 Text("Where it went", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 if (r.groups.isEmpty()) Text("No spends this month.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                else SpendDonut(r, openGroup, onPick = { g -> openGroup = if (openGroup == g) null else g })
                 val max = (r.groups.maxOfOrNull { it.total.paise } ?: 1L).coerceAtLeast(1L)
                 r.groups.forEach { g ->
                     val pct = if (r.total.paise > 0) (g.total.paise * 100 / r.total.paise).toInt() else 0
@@ -137,9 +146,12 @@ fun InsightsScreen(state: AppState, contentPadding: PaddingValues, onOpen: (Stri
                         }
                     }
                 }
-                if (r.groups.isNotEmpty()) Hint("Tap a row for the categories inside, then a category to see its entries.")
+                if (r.groups.isNotEmpty()) Hint("Tap a slice or a row for the categories inside, then a category to see its entries.")
             }
         }
+
+        // Biggest single spends
+        item { BiggestSpendsCard(r, state, onOpen) }
 
         // Top payees
         if (r.topMerchants.isNotEmpty()) item {
