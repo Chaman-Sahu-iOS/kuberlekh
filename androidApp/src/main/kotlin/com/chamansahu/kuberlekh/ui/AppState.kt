@@ -120,6 +120,15 @@ class AppState(
 
     fun confirm(id: String) { host.write { it.confirm(id) } }
 
+    /** Shop refunds announced but not yet credited by the bank: shown, never counted. */
+    fun refundsOnTheWay(): List<com.chamansahu.kuberlekh.core.ExpenseEngine.RefundOnTheWay> = host.read { it.refundsOnTheWay(now()) }
+
+    /** "Not coming": stop waiting for this refund. */
+    fun dismissRefund(id: String) {
+        host.write { it.dismissRefundOnTheWay(id) }
+        notice = "Okay, no longer waiting for that refund."
+    }
+
     /** "Not a refund" / "Count as a spend" on the detail screen; remembered for the payee. */
     fun changeKind(id: String, kind: com.chamansahu.kuberlekh.core.model.TxnKind) {
         val ok = host.write { it.changeKind(id, kind) }
