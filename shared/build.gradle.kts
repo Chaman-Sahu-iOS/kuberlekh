@@ -36,6 +36,8 @@ kotlin {
         }
         iosMain.dependencies {
             implementation(libs.sqldelight.native.driver)
+            // DatabaseConfiguration (SQLCipher key) for the iPhone driver; see core/ios/IosCore.kt.
+            implementation(libs.sqliter)
         }
         jvmTest.dependencies {
             // In-memory SQLite for the storage tests.
@@ -55,6 +57,9 @@ android {
 }
 
 sqldelight {
+    // iPhone: don't link the system SQLite. The app links SQLCipher (Swift Package) instead, which
+    // provides the same sqlite3 functions plus encryption. Android is unaffected (it uses SQLCipher too).
+    linkSqlite.set(false)
     databases {
         create("KuberLekhDb") {
             packageName.set("com.chamansahu.kuberlekh.core.db")
