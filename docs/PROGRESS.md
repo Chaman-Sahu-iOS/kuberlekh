@@ -16,7 +16,7 @@ Update it at the end of every working session (newest entry on top of the log).
 
 | Area | Status |
 | --- | --- |
-| Shared KMP core (filter, parser, matcher, enricher, categorizer, learning, self-transfer, insights, search, backup, money roles) | Done, **158 core tests** passing |
+| Shared KMP core (filter, parser, matcher, enricher, categorizer, learning, self-transfer, insights, search, backup, money roles) | Done, **160 core tests** passing |
 | Parser templates (`parser-templates/v1/templates.json`) | 110 templates (103 verified on real SMS; 30 merchant `enrich`) + 48 ignore rules |
 | Encrypted storage (SQLDelight + SQLCipher, Keystore-wrapped key) | Android done; schema **v7** (`1.sqm`–`6.sqm`): txn, category_rule, pending_alert, merchant_alias, custom_category, deleted_event |
 | Capture | Android bank SMS (6-month import + live) = source of spends and credits. Payment-app notifications optional: only "money received" (PhonePe template); apps don't notify for outgoing payments |
@@ -81,7 +81,8 @@ Working rules: security at every step (`docs/SECURITY.md`); no permission before
 - `zomato.refund` template now captures the restaurant; refund entries are named "Zomato · <restaurant>" and take the shop's spend category (never a money-in one).
 - Engine: `refundsOnTheWay(now)` (held refund messages within 10 days, linked to the most likely order: same amount, up to 30 days earlier, same shop preferred) and `dismissRefundOnTheWay(id)`. Never counted.
 - Android: Home card "Refund on the way" (shop · restaurant, +amount, waiting until date, Open order, Not coming); detail page of the order shows "Refund of ₹X on the way".
-- New `RefundOnTheWayTest` (3 tests); 158 tests pass.
+- Fix (same day): one Zomato SMS showed as two cards. It was read live (old build, no restaurant) and again by Import SMS (new build), with different ids and names. Copies of one merchant message (same shop, amount, kind; same detail within the window, or one without detail within 1 hour) are now kept once (the more detailed one), shown once, cleared together when the credit arrives, and dismissed together.
+- New `RefundOnTheWayTest` (5 tests); 160 tests pass.
 
 ### 22 Dec 2026 (iPhone spike, part 1: shared engine + encrypted database)
 - Branch `ios/spike-engine-db` (from `feature/insights-entries`). Not yet built: Chaman builds in Xcode on the test iPhone.

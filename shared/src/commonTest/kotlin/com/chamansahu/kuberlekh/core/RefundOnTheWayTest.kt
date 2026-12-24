@@ -50,4 +50,27 @@ class RefundOnTheWayTest {
         e.dismissRefundOnTheWay("z1")
         assertTrue(e.refundsOnTheWay(t0 + day).isEmpty())
     }
+
+    @Test fun sameMessageReadLiveAndFromImportShowsOnce() {
+        val e = ExpenseEngine()
+        e.addManual(Money(59_579), "Zomato", PaymentMode.UPI, t0 - day)
+        // Older app version read it live without the restaurant: simulate with a shorter text.
+        e.ingest(RawEvent("sms-live-1", SourceType.SMS, "AX-ZOMATO-S",
+            "Refund of Rs. 595.79 for your Zomato order has been initiated. -ZOMATO", t0))
+        e.ingest(zomatoRefund(t0 + 5_000).copy(id = "sms-77")) // same SMS from "Import SMS"
+        e.ingest(zomatoRefund(t0 + 6_000).copy(id = "sms-78")) // and again
+        val way = e.refundsOnTheWay(t0 + day).single()
+        assertEquals("ROMA Ita lian Deli", way.detail)
+        e.ingest(bankCredit(t0 + 2 * day))
+        assertTrue(e.refundsOnTheWay(t0 + 2 * day).isEmpty()) // no copy left behind
+        assertEquals("Zomato · ROMA Ita lian Deli", e.transactions().first { it.kind == TxnKind.REFUND }.merchant)
+    }
+
+    @Test fun twoRealRefundsOfDifferentAmountsBothShow() {
+        val e = ExpenseEngine()
+        e.ingest(zomatoRefund())
+        e.ingest(RawEvent("z2", SourceType.SMS, "AX-ZOMATO-S",
+            "Refund of Rs. 120.00 for your Zomato order from Chai Point has been initiated. -ZOMATO", t0 + 1000))
+        assertEquals(2, e.refundsOnTheWay(t0 + day).size)
+    }
 }
