@@ -75,6 +75,13 @@ Working rules: security at every step (`docs/SECURITY.md`); no permission before
 
 ## Log (newest first)
 
+### 22 Dec 2026 (iPhone spike, part 1: shared engine + encrypted database)
+- Branch `ios/spike-engine-db` (from `feature/insights-entries`). Not yet built: Chaman builds in Xcode on the test iPhone.
+- Shared `iosMain`: `core/ios/IosCore.kt`, the Swift-facing door: opens the SQLDelight native driver with SQLCipher (`DatabaseConfiguration.Encryption(key)`), reports `PRAGMA cipher_version` (null = not encrypted, shown in red), builds the engine on the SQL stores, exposes formatted rows (`IosRow`), month spent, to-review count, sample data, cash spent/received, `logBankMessage()` (for the later Shortcuts action), reopen, delete all. Throwing calls are `@Throws` so Swift gets `try`.
+- Gradle: `sqldelight { linkSqlite = false }` (no system SQLite on iPhone) + `co.touchlab:sqliter-driver` for the configuration type. Android unaffected.
+- iosApp: `project.yml` adds the SQLCipher Swift package (github.com/sqlcipher/SQLCipher.swift, product SQLCipher). `DatabaseKey.swift`: 32 random bytes in the Keychain (AfterFirstUnlockThisDeviceOnly). `AppModel.swift`: serial engine queue like EngineHost; DB in Application Support/KuberLekh, file protection until first unlock, excluded from backups. `ContentView.swift`: spike screen (encryption status, entries, month spent, buttons to add sample data / cash / received / a test bank SMS, close-and-reopen, delete all; rows with green + and grey not-counted).
+- Spike passes when: Encryption shows "SQLCipher 4.x" in green; entries survive "Close and reopen" and an app restart; test bank SMS adds ₹240 at Udupi Cafe.
+
 ### 22 Dec 2026 (Insights tap-through + iPhone plan)
 - Branch `feature/insights-entries` (on top of `feature/cash-received-reminders`). Insights: tap a category inside a group, or a Money in line, to see its entries (count shown on each line) and open their details; updated hints ("Only spends count…"). `CategoryLine.transactionIds` added in the shared report. 155 core tests pass.
 - iPhone build plan written (Claude Doc "KuberLekh iPhone build plan"): Shortcuts automation + "Log bank message" App Intent as the SMS backbone, same shared core and `.klbackup` format (Android backup restores on iPhone), 6 phases starting with a spike, and the checklist of what Chaman provides first (Xcode, XcodeGen, iPhone iOS 17+, Apple ID, sender screenshot, test automation, Developer Program decision).
