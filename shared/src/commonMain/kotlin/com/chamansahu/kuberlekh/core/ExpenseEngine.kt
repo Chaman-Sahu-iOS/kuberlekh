@@ -214,7 +214,7 @@ class ExpenseEngine(
                 shopKey != null && (t.merchant?.contains(shopKey, ignoreCase = true) == true ||
                     MerchantNames.brand(t.merchant)?.name == shopKey)
             }.thenByDescending { it.occurredAtMillis }).firstOrNull()
-            RefundOnTheWay(a.eventId, a.amount, a.institution, a.counterparty, a.occurredAtMillis, enricher.waitUntil(a), order?.id)
+            RefundOnTheWay(a.eventId, a.amount, a.institution, enricher.detailOf(a), a.occurredAtMillis, enricher.waitUntil(a), order?.id)
         }
 
     /** "Not coming" on a refund on the way: stop waiting for it (nothing was counted, so nothing changes). */
