@@ -28,6 +28,16 @@ class Enricher(
 ) {
     val pendingCount: Int get() = pending.all().size
 
+    /** Merchant refund messages ("refund initiated") still waiting for the bank credit, oldest first. */
+    fun waitingRefunds(): List<ParsedAlert> =
+        pending.all().filter { it.direction == Direction.CREDIT }.sortedBy { it.occurredAtMillis }
+
+    /** When a waiting refund stops being waited for (its window ends). */
+    fun waitUntil(a: ParsedAlert): Long = a.occurredAtMillis + window(a)
+
+    /** The user says this refund won't come (or came elsewhere): stop waiting for it. */
+    fun forget(eventId: String) = pending.remove(eventId)
+
     fun clear() = pending.clear()
 
     fun findTarget(a: ParsedAlert, txns: List<Transaction>): Transaction? =
@@ -67,18 +77,27 @@ class Enricher(
     }
 
     fun apply(t: Transaction, a: ParsedAlert, categorize: (String?) -> String?): Transaction {
-        val name = a.counterparty
+        // A shop refund names the shop (Zomato) and the restaurant: show both, "Zomato · ROMA Deli".
+        val name = when {
+            a.kind == TxnKind.REFUND && a.institution != null && a.counterparty != null &&
+                !a.counterparty.contains(a.institution, ignoreCase = true) -> "${a.institution} · ${a.counterparty}"
+            else -> a.counterparty ?: a.institution.takeIf { a.kind == TxnKind.REFUND }
+        }
         val bank = t.merchant
         val merchant = when {
             name == null -> bank
             bank.isNullOrBlank() || looksLikeCode(bank) -> name
-            bank.contains(name, ignoreCase = true) || name.contains(bank, ignoreCase = true) -> bank
+            bank.contains(name, ignoreCase = true) -> bank
+            name.contains(bank, ignoreCase = true) -> name // "Zomato" + "Zomato · ROMA Deli": keep the fuller one
             else -> "$name · $bank"
         }
         return t.copy(
             merchant = merchant,
             kind = if (a.kind == TxnKind.REFUND && t.direction == Direction.CREDIT) TxnKind.REFUND else t.kind,
-            categoryId = t.categoryId ?: categorize(name),
+            // A refund takes the shop's spend category (it reduces that category); never a money-in one.
+            categoryId = if (a.kind == TxnKind.REFUND && t.direction == Direction.CREDIT)
+                categorize(a.institution ?: name) ?: t.categoryId?.takeUnless { it.startsWith("income.") }
+            else t.categoryId ?: categorize(name),
             sourceEventIds = (t.sourceEventIds + a.eventId).distinct(),
             enriched = true,
         )

@@ -159,6 +159,15 @@ fun TransactionDetailScreen(state: AppState, id: String, contentPadding: Padding
                 }
             })
             t.reference?.let { Detail("Reference", it) }
+            // The shop announced a refund for this order; it counts when the money arrives.
+            val onTheWay = remember(id, state.version) { state.refundsOnTheWay().firstOrNull { it.forTransactionId == id } }
+            onTheWay?.let { r ->
+                Text(
+                    "Refund of ${r.amount.format()} on the way${r.shop?.let { " from $it" } ?: ""}. It will reduce your spending when it reaches your bank or card (waiting until ${dayOf(r.waitUntilMillis)}).",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = AppColors.good,
+                )
+            }
         }
 
         // Edit

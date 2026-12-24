@@ -37,6 +37,7 @@ import com.chamansahu.kuberlekh.ui.SectionCard
 import com.chamansahu.kuberlekh.ui.TransactionRow
 import com.chamansahu.kuberlekh.ui.sourceLine
 import com.chamansahu.kuberlekh.ui.theme.AppColors
+import com.chamansahu.kuberlekh.ui.dayOf
 import com.chamansahu.kuberlekh.ui.timeOf
 
 @Composable
@@ -52,6 +53,7 @@ fun HomeScreen(
     val s = remember(version) { state.home() }
     // Worked out here: the LazyColumn body below isn't a composable context, so no remember() inside it.
     val showBackup = remember(version) { state.backupDue() && state.transactions().size >= 20 }
+    val refunds = remember(version) { state.refundsOnTheWay() }
     val suggestReminder = remember(version) { !state.smsAllowed() && !state.reminderOn() && !state.reminderSuggestionDismissed() }
 
     LazyColumn(
@@ -66,6 +68,30 @@ fun HomeScreen(
         item { Header(s, onOpenInsights, onOpenSettings) }
         item { DailyBars(s) }
         if (s.toReviewCount > 0) item { ReviewBanner(s.toReviewCount, onOpenReview) }
+        // Shop said a refund is on its way; it counts only when the bank or card credit arrives.
+        if (refunds.isNotEmpty()) item {
+            SectionCard {
+                Text(if (refunds.size == 1) "Refund on the way" else "${refunds.size} refunds on the way",
+                    style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text("Not counted yet. Each one reduces your spending when the money reaches your bank or card.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                refunds.forEach { r ->
+                    Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(listOfNotNull(r.shop, r.detail).joinToString(" · ").ifBlank { "Refund" },
+                                style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            Text("Waiting for the credit until ${dayOf(r.waitUntilMillis)}", style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Text("+" + r.amount.format(), color = AppColors.good, fontWeight = FontWeight.SemiBold)
+                    }
+                    Row {
+                        r.forTransactionId?.let { id -> TextButton(onClick = { onOpen(id) }) { Text("Open order") } }
+                        TextButton(onClick = { state.dismissRefund(r.id) }) { Text("Not coming") }
+                    }
+                }
+            }
+        }
         // Gentle nudges: no backup in 30 days (once there's something worth keeping), and a daily
         // reminder for people adding spends by hand (no SMS access).
         if (showBackup) item {
