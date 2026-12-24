@@ -33,6 +33,8 @@ data class MerchantLine(val name: String, val total: Money, val count: Int, val 
 
 data class ModeLine(val label: String, val total: Money, val count: Int)
 
+data class DayLine(val day: Int, val total: Money, val transactionIds: List<String>)
+
 data class MonthTotal(val label: String, val year: Int, val month: Int, val total: Money)
 
 data class MonthReport(
@@ -55,6 +57,14 @@ data class MonthReport(
     val moneyIn: List<CategoryLine> = emptyList(),
     /** Money in from others (excludes your own accounts and card bill payments). */
     val moneyInTotal: Money = Money.ZERO,
+    /** Spending on each day of this month (index 0 = the 1st); days after today are absent. */
+    val daily: List<DayLine> = emptyList(),
+    /** Spending on each day of the month before (whole month), for the pace chart. */
+    val previousDaily: List<Money> = emptyList(),
+    /** Number of days in this month. */
+    val daysInMonth: Int = 30,
+    /** The month's biggest single spends, largest first. */
+    val biggestSpendIds: List<String> = emptyList(),
 ) {
     val change: Money get() = total - previousTotal
 }
@@ -134,6 +144,18 @@ object MonthInsights {
             .sortedByDescending { it.total }
         val moneyInTotal = add(credits.filter { it.categoryId != Categories.IN_OWN && it.categoryId != Categories.IN_CARD && it.kind == TxnKind.INCOME })
 
+        val daysCounted0 = if (isCurrent) today.day else days
+        val byDay = inMonth.groupBy { ((it.occurredAtMillis - from) / DAY).toInt() }
+        val daily = (0 until daysCounted0).map { i ->
+            val l = byDay[i].orEmpty()
+            DayLine(i + 1, sum(l), l.sortedByDescending { Insights.spendEffect(it).paise }.map { it.id })
+        }
+        val prevAll = counted.filter { it.occurredAtMillis in prevFrom until prevFrom + prevDays * DAY }
+            .groupBy { ((it.occurredAtMillis - prevFrom) / DAY).toInt() }
+        val previousDaily = (0 until prevDays).map { sum(prevAll[it].orEmpty()) }
+        val biggest = inMonth.filter { it.kind == TxnKind.SPEND }
+            .sortedByDescending { Insights.spendEffect(it).paise }.take(5).map { it.id }
+
         val total = sum(inMonth)
         val daysCounted = if (isCurrent) today.day else days
         return MonthReport(
@@ -151,6 +173,10 @@ object MonthInsights {
             perDay = Money(total.paise / daysCounted.coerceAtLeast(1)),
             moneyIn = moneyIn,
             moneyInTotal = moneyInTotal,
+            daily = daily,
+            previousDaily = previousDaily,
+            daysInMonth = days,
+            biggestSpendIds = biggest,
         )
     }
 

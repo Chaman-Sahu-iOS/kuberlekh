@@ -16,7 +16,7 @@ Update it at the end of every working session (newest entry on top of the log).
 
 | Area | Status |
 | --- | --- |
-| Shared KMP core (filter, parser, matcher, enricher, categorizer, learning, self-transfer, insights, search, backup, money roles) | Done, **160 core tests** passing |
+| Shared KMP core (filter, parser, matcher, enricher, categorizer, learning, self-transfer, insights, search, backup, money roles) | Done, **161 core tests** passing |
 | Parser templates (`parser-templates/v1/templates.json`) | 110 templates (103 verified on real SMS; 30 merchant `enrich`) + 48 ignore rules |
 | Encrypted storage (SQLDelight + SQLCipher, Keystore-wrapped key) | Android done; schema **v7** (`1.sqm`–`6.sqm`): txn, category_rule, pending_alert, merchant_alias, custom_category, deleted_event |
 | Capture | Android bank SMS (6-month import + live) = source of spends and credits. Payment-app notifications optional: only "money received" (PhonePe template); apps don't notify for outgoing payments |
@@ -75,6 +75,11 @@ adb pair <ip>:<pair-port>   &&   adb connect <ip>:<connect-port>
 Working rules: security at every step (`docs/SECURITY.md`); no permission before its feature; all money logic in `shared/` (never in UI code); amounts are integer paise; templates are JSON data, regenerate the Kotlin copy with `tools/gen_bundled_templates.py` after edits.
 
 ## Log (newest first)
+
+### 25 Dec 2026 (Insights charts)
+- Insights now also has: a donut of spending by group in "Where it went" (tap a slice to open the group; the list is the legend); "Spending pace" (running total this month vs last month as lines, with how far ahead/behind you are by today and a rough month-end figure from day 7); "Day by day" bars (busiest day, no-spend days; tap a day for its entries); "Biggest spends" (top 5 single spends and their share). Nothing removed.
+- Core: `MonthReport.daily` (per-day totals + ids, up to today), `previousDaily`, `daysInMonth`, `biggestSpendIds`. New test in `MonthInsightsTest`; 161 tests pass.
+- Android: new `ui/insights/InsightsCharts.kt` (Compose Canvas, no chart library). Branch `feature/insights-charts`.
 
 ### 25 Dec 2026 (refund on the way)
 - Chaman's Zomato refund SMS ("Refund of Rs. 595.79 for your Zomato order from … has been initiated") was held correctly but invisible until the bank credit. Simulated UPI (Zomato VPA, payment gateway) and card reversal: each becomes one REFUND in food.delivery once the credit arrives.

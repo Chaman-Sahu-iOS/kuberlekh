@@ -57,4 +57,24 @@ class MonthInsightsTest {
         val r = MonthInsights.report(e.transactions(), 2026, 12, at(2026, 12, 15), ist)
         assertEquals(Money(20_000), r.total)
     }
+
+    @Test fun dayByDayPaceAndBiggestSpends() {
+        val e = ExpenseEngine()
+        e.ingest(sbi("SWIGGY", 300, at(2026, 12, 2)))
+        e.ingest(sbi("ZEPTO", 200, at(2026, 12, 2, 23)))   // same local day, late evening
+        e.addManual(Money(5_000), "Auto", PaymentMode.CASH, at(2026, 12, 12), "transport.cab")
+        e.ingest(sbi("SHAREMARKET", 5000, at(2026, 12, 3))) // investment: not a day's spend
+        e.ingest(sbi("SWIGGY", 900, at(2026, 11, 20)))
+        val r = MonthInsights.report(e.transactions(), 2026, 12, at(2026, 12, 15, 20), ist)
+        assertEquals(15, r.daily.size)                     // up to today only
+        assertEquals(31, r.daysInMonth)
+        assertEquals(Money(50_000), r.daily[1].total)      // 2 Dec
+        assertEquals(2, r.daily[1].transactionIds.size)
+        assertEquals(Money.ZERO, r.daily[2].total)         // 3 Dec: investment not counted
+        assertEquals(r.total, r.daily.fold(Money.ZERO) { a, d -> a + d.total })
+        assertEquals(30, r.previousDaily.size)             // whole November
+        assertEquals(Money(90_000), r.previousDaily[19])
+        assertEquals(3, r.biggestSpendIds.size)
+        assertEquals(r.daily[1].transactionIds.first(), r.biggestSpendIds.first()) // ₹300 Swiggy
+    }
 }
