@@ -105,6 +105,7 @@ class SqlTransactionStore(driver: SqlDriver) : TransactionStore {
             institution = t.institution,
             note = t.note,
             merchant_key = t.merchantKey,
+            balance_paise = t.balance?.paise,
         )
 
         /** Returns null for a row written by a newer app version with values this version doesn't know. */
@@ -131,6 +132,7 @@ class SqlTransactionStore(driver: SqlDriver) : TransactionStore {
                 institution = r.institution,
                 note = r.note,
                 merchantKey = r.merchant_key,
+                balance = r.balance_paise?.let(::Money),
             )
         }.getOrNull()
 

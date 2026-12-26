@@ -144,7 +144,10 @@ class ExpenseEngine(
         // just fill in anything an older version didn't save.
         store.all().firstOrNull { event.id in it.sourceEventIds }?.let { existing ->
             val again = parser.parse(event)
-            val filled = if (existing.institution == null && again?.institution != null) existing.copy(institution = again.institution) else existing
+            val filled = existing.copy(
+                institution = existing.institution ?: again?.institution,
+                balance = existing.balance ?: again?.balance,
+            )
             if (filled != existing) store.upsert(filled)
             return IngestResult.Merged(filled)
         }
@@ -155,6 +158,12 @@ class ExpenseEngine(
             parsed.copy(kind = TxnKind.TRANSFER)
         } else parsed
 
+        // The statement already brought this payment in (no SMS at the time): the message joins it.
+        statementOnlyTwin(alert)?.let { twin ->
+            val merged = merge(twin, alert).copy(occurredAtMillis = alert.occurredAtMillis)
+            store.upsert(merged)
+            return IngestResult.Merged(merged)
+        }
         return when (val match = matcher.findMatch(alert, store.all())) {
             is MatchResult.Sure -> {
                 val merged = withPendingDetail(merge(match.transaction, alert))
@@ -216,6 +225,146 @@ class ExpenseEngine(
             }.thenByDescending { it.occurredAtMillis }).firstOrNull()
             RefundOnTheWay(a.eventId, a.amount, a.institution, enricher.detailOf(a), a.occurredAtMillis, enricher.waitUntil(a), order?.id)
         }
+
+    /**
+     * Spends with no message: where an account's balance fell by more than its recorded entries explain
+     * (see [BalanceGaps]). Shown for the user to add or ignore; never counted on their own.
+     */
+    fun balanceGaps(): List<com.chamansahu.kuberlekh.core.match.BalanceGap> =
+        com.chamansahu.kuberlekh.core.match.BalanceGaps.find(store.all(), dismissedGaps())
+
+    /** "Not a spend" / "Ignore" on a gap (bank charges the user doesn't want to track, money moved elsewhere). */
+    fun dismissGap(id: String) = store.addDeletedEvents(listOf(GAP_PREFIX + id))
+
+    /**
+     * "Add as spend": records the gap as one spend on that account, just before the later balance
+     * message, so the gap closes. With no name it shows as "Spent with no SMS" and asks for a category.
+     */
+    fun addGapAsSpend(id: String, name: String? = null, categoryId: String? = null): Transaction? {
+        val g = balanceGaps().firstOrNull { it.id == id } ?: return null
+        val label = name?.trim()?.ifEmpty { null } ?: GAP_NAME
+        val key = name?.let(MerchantNames::key)
+        val txn = Transaction(
+            id = ids.next(), amount = g.amount, myShare = g.amount, direction = Direction.DEBIT, kind = TxnKind.SPEND,
+            mode = PaymentMode.UNKNOWN, accountLast4 = g.accountLast4, institution = g.institution,
+            merchant = label, merchantKey = key, categoryId = categoryId ?: name?.let(::categoryFor),
+            occurredAtMillis = maxOf(g.fromMillis + 1, g.toMillis - 1_000), status = TxnStatus.DRAFT,
+            sourceEventIds = emptyList(), sourceTypes = setOf(SourceType.MANUAL), reference = null, confidence = 1.0,
+        )
+        store.upsert(txn)
+        return txn
+    }
+
+    private fun dismissedGaps(): Set<String> =
+        store.deletedEventIds().filter { it.startsWith(GAP_PREFIX) }.map { it.removePrefix(GAP_PREFIX) }.toSet()
+
+    /** What one statement import did. */
+    data class StatementResult(val matched: Int, val added: List<Transaction>, val alreadyImported: Int, val deleted: Int, val replacedGapEntries: Int = 0)
+
+    /**
+     * Brings in a bank statement for one account ([accountLast4], [institution]; null when the user isn't
+     * sure). Each row that matches an entry the app already has (same direction and amount, within a day,
+     * same account where both say) is left alone. Rows with no match were missed (no SMS, under ₹500, or the
+     * phone was off): they're added as entries to review, never confirmed on their own. Importing the same
+     * statement again adds nothing.
+     */
+    fun importStatement(rows: List<com.chamansahu.kuberlekh.core.statement.StatementRow>, accountLast4: String?, institution: String?): StatementResult {
+        val all = store.all()
+        val tombstones = store.deletedEventIds()
+        val used = HashSet<String>()
+        var matched = 0; var again = 0; var deleted = 0
+        val added = ArrayList<Transaction>()
+        // Each row's id, counting identical rows (two ₹20 chai the same day are two payments).
+        val seen = HashMap<String, Int>()
+        val ids0 = rows.map { r -> val base = statementEventId(r, accountLast4); val k = (seen[base] ?: 0) + 1; seen[base] = k; if (k == 1) base else "$base#$k" }
+        val acctTag = "stmt:${accountLast4 ?: "?"}:"
+        // Bigger amounts first: they're the surest matches, and leave the ambiguous small ones for last.
+        for (i in rows.indices.sortedByDescending { rows[it].amount.paise }) {
+            val r = rows[i]
+            val eventId = ids0[i]
+            if (eventId in tombstones) { deleted++; continue }
+            if (all.any { eventId in it.sourceEventIds } || added.any { eventId in it.sourceEventIds }) { again++; continue }
+            // Banks may post a card or NEFT payment a day or two after the SMS: look 3 days either way,
+            // and take the closest. An entry already tied to another row of this account's statements is
+            // a different payment, so it's never matched twice.
+            val hit = all.filter { t ->
+                t.id !in used && t.direction == r.direction && t.amount == r.amount &&
+                    kotlin.math.abs(t.occurredAtMillis - r.atMillis) <= STATEMENT_WINDOW &&
+                    (accountLast4 == null || t.accountLast4 == null || t.accountLast4 == accountLast4) &&
+                    t.sourceEventIds.none { it.startsWith(acctTag) || (accountLast4 == null && it.startsWith("stmt:")) }
+            }.minByOrNull { kotlin.math.abs(it.occurredAtMillis - r.atMillis) }
+            if (hit != null) {
+                used += hit.id; matched++
+                store.upsert(hit.copy(sourceEventIds = (hit.sourceEventIds + eventId).distinct(), sourceTypes = hit.sourceTypes + SourceType.STATEMENT))
+                continue
+            }
+            val name = com.chamansahu.kuberlekh.core.statement.Narration.payee(r.description)
+            val key = MerchantNames.key(name)
+            val credit = r.direction == Direction.CREDIT
+            val mode = com.chamansahu.kuberlekh.core.statement.Narration.mode(r.description)
+            // Same rules as SMS: cash taken out and money between the user's own accounts aren't spending.
+            val kind = when {
+                mode == PaymentMode.CASH -> TxnKind.TRANSFER
+                selfTransfer.isSelfTransfer(if (credit) TxnKind.INCOME else TxnKind.SPEND, name, accountLast4, ownAccounts()) -> TxnKind.TRANSFER
+                credit -> TxnKind.INCOME
+                else -> TxnKind.SPEND
+            }
+            val txn = Transaction(
+                id = ids.next(), amount = r.amount, myShare = r.amount, direction = r.direction,
+                kind = kind, mode = mode,
+                accountLast4 = accountLast4, institution = institution, merchant = name, merchantKey = key,
+                categoryId = if (kind == TxnKind.TRANSFER) null else if (credit) moneyInRule(key) else categoryFor(name),
+                occurredAtMillis = r.atMillis, status = TxnStatus.DRAFT,
+                sourceEventIds = listOf(eventId), sourceTypes = setOf(SourceType.STATEMENT),
+                reference = r.reference, confidence = 0.9, balance = r.balance,
+            )
+            store.upsert(txn); added += txn
+        }
+        val replaced = absorbGapEntries(added)
+        return StatementResult(matched, added.sortedByDescending { it.occurredAtMillis }, again, deleted, replaced)
+    }
+
+    /**
+     * A spend the user added from a balance gap ("Spent with no SMS") is the total of payments the
+     * statement now lists one by one. Where the new rows on that account, in the days before it, add up
+     * to exactly its amount, it's removed so the money isn't counted twice.
+     */
+    private fun absorbGapEntries(added: List<Transaction>): Int {
+        var removed = 0
+        val debits = added.filter { it.direction == Direction.DEBIT }
+        for (g in store.all().filter { it.merchant == GAP_NAME && SourceType.MANUAL in it.sourceTypes && it.sourceEventIds.isEmpty() }) {
+            val pool = debits.filter { (g.accountLast4 == null || it.accountLast4 == null || it.accountLast4 == g.accountLast4) &&
+                it.occurredAtMillis <= g.occurredAtMillis + STATEMENT_WINDOW && it.occurredAtMillis >= g.occurredAtMillis - 10 * DAY_MILLIS }
+                .take(24).map { it.amount.paise }
+            if (subsetSums(pool, g.amount.paise)) { store.delete(g.id); removed++ }
+        }
+        return removed
+    }
+
+    private fun subsetSums(values: List<Long>, target: Long): Boolean {
+        var reach = setOf(0L)
+        for (v in values) { reach = reach + reach.map { it + v }.filter { it <= target }; if (target in reach) return true }
+        return target in reach
+    }
+
+    /** An entry only a statement reported, for the same money as [a] (same day or so). */
+    private fun statementOnlyTwin(a: ParsedAlert): Transaction? = store.all().filter { t ->
+        SourceType.STATEMENT in t.sourceTypes && t.sourceTypes.all { it == SourceType.STATEMENT } &&
+            t.direction == a.direction && t.amount == a.amount &&
+            kotlin.math.abs(t.occurredAtMillis - a.occurredAtMillis) <= 36L * 3_600_000 &&
+            (a.accountLast4 == null || t.accountLast4 == null || t.accountLast4 == a.accountLast4)
+    }.minByOrNull { kotlin.math.abs(it.occurredAtMillis - a.occurredAtMillis) }
+
+    /** Same row, same id: so a second import of the same statement adds nothing. Ids only, no text. */
+    private fun statementEventId(r: com.chamansahu.kuberlekh.core.statement.StatementRow, acct: String?): String {
+        val d = r.day
+        // Normalised so the same statement as CSV or as Excel gives the same id (Excel drops leading
+        // zeros and spacing differs).
+        val desc = r.description.uppercase().filter { it.isLetterOrDigit() }
+        val ref = (r.reference ?: "").filter { it.isLetterOrDigit() }.trimStart('0')
+        val h = (desc + "|" + ref + "|" + (r.balance?.paise ?: "")).hashCode().toUInt().toString(16)
+        return "stmt:${acct ?: "?"}:${d.year}-${d.month}-${d.day}:${r.direction.name[0]}${r.amount.paise}:$h"
+    }
 
     /** "Not coming" on a refund on the way: stop waiting for it (nothing was counted, so nothing changes). */
     fun dismissRefundOnTheWay(id: String) = enricher.forget(id)
@@ -689,6 +838,7 @@ class ExpenseEngine(
             sourceEventIds = listOf(a.eventId), sourceTypes = setOf(a.source),
             reference = a.reference,
             confidence = if (a.kind == TxnKind.UNKNOWN) minOf(a.confidence, 0.6) else a.confidence,
+            balance = a.balance,
         )
     }
 
@@ -711,6 +861,7 @@ class ExpenseEngine(
             institution = institution,
             accountLast4 = t.accountLast4 ?: a.accountLast4,
             reference = t.reference ?: a.reference,
+            balance = t.balance ?: a.balance,
             mode = if (t.mode == PaymentMode.UNKNOWN) a.mode else t.mode,
             merchant = merchant,
             categoryId = t.categoryId ?: if (isMoneyIn(t)) moneyInRule(MerchantNames.key(a.counterparty)) else categoryFor(a.counterparty),
@@ -729,6 +880,12 @@ private const val KEEP_PREFIX = "in:"
 private const val MONEY_IN_PREFIX = "cr:"
 private const val KEEP = "@keep"
 private const val DAY_MILLIS = 86_400_000L
+/** How far a statement's date may be from the SMS time of the same payment (posting delays). */
+private const val STATEMENT_WINDOW = 3 * DAY_MILLIS
+/** Gaps the user ignored are kept with the deleted-message ids, under this prefix (ids only). */
+private const val GAP_PREFIX = "gap:"
+/** The name of a spend added from a balance gap when the user gives none. */
+const val GAP_NAME = "Spent with no SMS"
 
 /** A merchant said "paid" but no bank alert came: always ask the user. */
 private const val UNCONFIRMED_MERCHANT_PAYMENT = 0.6

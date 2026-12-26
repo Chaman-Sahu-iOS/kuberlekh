@@ -76,6 +76,13 @@ fun KuberLekhApp(state: AppState) {
         if (result == SnackbarResult.ActionPerformed && canUndo) state.undo() else state.clearNotice()
     }
 
+    // First time in the main app (or replayed from Settings): a few welcome pages.
+    val welcomeSeen = remember(version) { state.welcomeSeen() }
+    if (!welcomeSeen) {
+        com.chamansahu.kuberlekh.ui.tour.WelcomeTour(onDone = { tab = Tab.HOME; state.finishWelcome() })
+        return
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbar) },

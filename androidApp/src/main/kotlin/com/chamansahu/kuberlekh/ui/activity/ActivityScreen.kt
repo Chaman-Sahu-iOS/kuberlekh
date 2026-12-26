@@ -1,5 +1,7 @@
 package com.chamansahu.kuberlekh.ui.activity
 
+import com.chamansahu.kuberlekh.ui.tour.TipCard
+import com.chamansahu.kuberlekh.ui.tour.Tour
 import com.chamansahu.kuberlekh.core.insights.amountSign
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.clickable
@@ -59,6 +61,7 @@ fun ActivityScreen(state: AppState, contentPadding: PaddingValues, onOpen: (Stri
     val version = state.version
     val review = remember(version) { state.toReview() }
     val olderCount = remember(version) { state.olderToReviewCount() }
+    val showTip = remember(version) { state.tipVisible(Tour.Tip.ACTIVITY) }
     val all = remember(version) { state.transactions().filter { it.status != TxnStatus.IGNORED } }
     val byDay = remember(all) { all.groupBy { dayOf(it.occurredAtMillis) } }
     // Kept in AppState so a search survives opening a transaction and coming back.
@@ -76,6 +79,7 @@ fun ActivityScreen(state: AppState, contentPadding: PaddingValues, onOpen: (Stri
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item { Text("Activity", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold) }
+        if (showTip) item { TipCard(Tour.Tip.ACTIVITY) { state.dismissTip(Tour.Tip.ACTIVITY) } }
         item { SearchAndFilters(filter, current, onChange = { filter = it }) }
 
         if (results != null) {

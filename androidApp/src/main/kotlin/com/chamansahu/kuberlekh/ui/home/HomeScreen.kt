@@ -38,6 +38,8 @@ import com.chamansahu.kuberlekh.ui.TransactionRow
 import com.chamansahu.kuberlekh.ui.sourceLine
 import com.chamansahu.kuberlekh.ui.theme.AppColors
 import com.chamansahu.kuberlekh.ui.dayOf
+import com.chamansahu.kuberlekh.ui.tour.TipCard
+import com.chamansahu.kuberlekh.ui.tour.Tour
 import com.chamansahu.kuberlekh.ui.timeOf
 
 @Composable
@@ -54,6 +56,8 @@ fun HomeScreen(
     // Worked out here: the LazyColumn body below isn't a composable context, so no remember() inside it.
     val showBackup = remember(version) { state.backupDue() && state.transactions().size >= 20 }
     val refunds = remember(version) { state.refundsOnTheWay() }
+    val gaps = remember(version) { state.balanceGaps() }
+    val showTip = remember(version) { state.tipVisible(Tour.Tip.HOME) }
     val suggestReminder = remember(version) { !state.smsAllowed() && !state.reminderOn() && !state.reminderSuggestionDismissed() }
 
     LazyColumn(
@@ -67,7 +71,32 @@ fun HomeScreen(
     ) {
         item { Header(s, onOpenInsights, onOpenSettings) }
         item { DailyBars(s) }
+        if (showTip) item { TipCard(Tour.Tip.HOME) { state.dismissTip(Tour.Tip.HOME) } }
         if (s.toReviewCount > 0) item { ReviewBanner(s.toReviewCount, onOpenReview) }
+        // The balance in a bank SMS fell by more than the recorded spends: money left with no message.
+        if (gaps.isNotEmpty()) item {
+            SectionCard {
+                Text(if (gaps.size == 1) "Spent with no SMS" else "${gaps.size} spends with no SMS",
+                    style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text("Your bank's balance dropped by more than the spends recorded. Banks don't send SMS for every small payment.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                gaps.take(5).forEach { g ->
+                    Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(listOfNotNull(g.institution, "··" + g.accountLast4).joinToString(" "),
+                                style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            Text("Between ${dayOf(g.fromMillis)} and ${dayOf(g.toMillis)}", style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Text(g.amount.format(), fontWeight = FontWeight.SemiBold)
+                    }
+                    Row {
+                        TextButton(onClick = { state.addGap(g.id) }) { Text("Add as spend") }
+                        TextButton(onClick = { state.ignoreGap(g.id) }) { Text("Ignore") }
+                    }
+                }
+            }
+        }
         // Shop said a refund is on its way; it counts only when the bank or card credit arrives.
         if (refunds.isNotEmpty()) item {
             SectionCard {
