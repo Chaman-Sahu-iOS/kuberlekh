@@ -1,0 +1,2 @@
+-- Version 7 → 8: keep the balance a bank message gave, for the balance-gap check (spends with no SMS).
+ALTER TABLE txn ADD COLUMN balance_paise INTEGER;

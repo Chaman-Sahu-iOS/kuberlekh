@@ -12,13 +12,13 @@ Update it at the end of every working session (newest entry on top of the log).
 
 ## Where we are (updated 25 Dec 2026)
 
-**Android base phase is complete and on `main`** (PR #22 merged `feature/delete-any`, which carries custom-categories → backup → notif-templates → delete-any). Anyone can install it and track spends automatically from bank SMS, or manually. **Gate 1 passed:** 99.9% of bank/card/wallet SMS in Chaman's real data parse correctly, 0 wrong. Debit/credit audit on the full masked corpus: 0 contradictions.
+**All branches through PR #30 are merged into `main`.** **Android base phase is complete and on `main`** (PR #22 merged `feature/delete-any`, which carries custom-categories → backup → notif-templates → delete-any). Anyone can install it and track spends automatically from bank SMS, or manually. **Gate 1 passed:** 99.9% of bank/card/wallet SMS in Chaman's real data parse correctly, 0 wrong. Debit/credit audit on the full masked corpus: 0 contradictions.
 
 | Area | Status |
 | --- | --- |
-| Shared KMP core (filter, parser, matcher, enricher, categorizer, learning, self-transfer, insights, search, backup, money roles) | Done, **161 core tests** passing |
+| Shared KMP core (filter, parser, matcher, enricher, categorizer, learning, self-transfer, insights, search, backup, money roles) | Done, **178 core tests** passing |
 | Parser templates (`parser-templates/v1/templates.json`) | 110 templates (103 verified on real SMS; 30 merchant `enrich`) + 48 ignore rules |
-| Encrypted storage (SQLDelight + SQLCipher, Keystore-wrapped key) | Android done; schema **v7** (`1.sqm`–`6.sqm`): txn, category_rule, pending_alert, merchant_alias, custom_category, deleted_event |
+| Encrypted storage (SQLDelight + SQLCipher, Keystore-wrapped key) | Android done; schema **v8** (`1.sqm`–`7.sqm`): txn, category_rule, pending_alert, merchant_alias, custom_category, deleted_event |
 | Capture | Android bank SMS (6-month import + live) = source of spends and credits. Payment-app notifications optional: only "money received" (PhonePe template); apps don't notify for outgoing payments |
 | To review | Spends needing a category, possible duplicates, merchant-only payments, money received (Keep / Delete / money-in chips). Same-kind cards grouped ("N payments without a name", "N money received"), › opens details. Learning only, never guessing |
 | Spending rules | Only spends count; only shop/app refunds and reversals reduce spending. Money from people, salary, interest, own transfers, investment money back, card bills never touch "spent". Lists: spends plain, money in green "+", not-counted grey with a tag |
@@ -75,6 +75,20 @@ adb pair <ip>:<pair-port>   &&   adb connect <ip>:<connect-port>
 Working rules: security at every step (`docs/SECURITY.md`); no permission before its feature; all money logic in `shared/` (never in UI code); amounts are integer paise; templates are JSON data, regenerate the Kotlin copy with `tools/gen_bundled_templates.py` after edits.
 
 ## Log (newest first)
+
+### 26 Dec 2026 (small payments with no SMS: RBI 2027 rule)
+- Real data (masked corpus, totals only): 73% of spends by count are ₹500 or less (4% by amount). HDFC stops UPI SMS ≤ ₹500 from 1 Jan 2027, ICICI from 7 Jan.
+- **Balance-gap check** (`match/BalanceGaps.kt`): between two balance-bearing SMS on one account, money that left beyond the recorded entries → a "Spent with no SMS" card on Home (Add as spend / Ignore; added = draft named "Spent with no SMS"; ignored ids kept with tombstones as `gap:`). Entries now keep the SMS balance (`Transaction.balance`, column `balance_paise`, **schema v8**, `7.sqm`; backup carries it; re-import fills it). On real data the raw check found 122 false gaps: Pluxee, ICICI card and some SBI "balances" don't change after spends, and Central Bank's wobble ±. So it only reports for an account whose balances reconcile ≥95% over ≥20 steps: on Chaman's data it is silent (0 gaps), by design.
+- **Statement import** (`statement/StatementReader.kt`, `Narration.kt`; Android `statement/StatementFile.kt`, Settings → Bank statement): CSV or .xlsx from net banking; header found by column words (Date / Narration / Withdrawal / Deposit / Balance, or Amount + Dr/Cr); rows matched to existing entries (same direction and amount, within 36 h, same account where known); missing ones added as drafts (UPI payee name from the narration, ATM cash and own-account transfers as transfers); same file twice adds nothing; deleted rows stay deleted. PDF and .xls refused with a message.
+- **Bank email alerts** (`parse/BankEmail.kt`, `capture/BankEmailAlerts.kt`, listener): Settings switch (off by default) under payment-app notifications; Gmail/Outlook notifications whose sender name is a bank are ingested as EMAIL events (`alerts@<bank domain>`), others ignored unread. **No email templates yet**: need real masked samples (turn on the debug sample collector + Bank email alerts, let a few bank alert mails arrive, then pull and mask).
+- No duplicates on statement upload (fix, same day): row ids normalised so the same statement as CSV or Excel (dropped leading zeros, spacing, day-number dates) is recognised; identical rows counted (#2) so two ₹20 chai both stay; matching window 3 days for bank posting delays, closest first; an entry already tied to another statement row is never matched twice; an SMS/notification/email arriving after import joins the statement entry (36 h); a "Spent with no SMS" entry that the statement itemises exactly is removed.
+- Tests: `BalanceGapTest` (4), `StatementImportTest` (11), `BankEmailTest` (2); 178 tests pass. Branch `feature/small-payments` (on top of `feature/app-tour`).
+
+### 25 Dec 2026 (app tour, user guide, explainer video)
+- **In-app tour** (`ui/tour/AppTour.kt`): 5 welcome pages the first time the main app opens (Skip / Back / Next / Start), then a one-time tip card at the top of Home, Activity, Add, Insights and entry details ("Got it"). Settings → App tour → "Show the app tour again". Only "seen" flags in SharedPreferences `tour`; no personal data. Branch `feature/app-tour`.
+- **User guide** (Claude Doc): https://claude.ai/artifact/PkKBqENTTgAHKrPV1745m6 — every screen, what counts as spending, Settings, tips (incl. the RBI ≤₹500 SMS change).
+- **Explainer reel** (Motion, 9:16, 30 s, voiceover + captions): https://claude.ai/artifact/KdAGMFRAb4iGKsVHRgASkr — SMS → entry, Home, Review, Refund on the way, Add by voice, Insights, App lock, end card. Screens rebuilt from the Compose code with sample data.
+- Also: this log said branches were waiting to merge; all are merged (main = PR #30).
 
 ### 25 Dec 2026 (Insights charts)
 - Insights now also has: a donut of spending by group in "Where it went" (tap a slice to open the group; the list is the legend); "Spending pace" (running total this month vs last month as lines, with how far ahead/behind you are by today and a rough month-end figure from day 7); "Day by day" bars (busiest day, no-spend days; tap a day for its entries); "Biggest spends" (top 5 single spends and their share). Nothing removed.

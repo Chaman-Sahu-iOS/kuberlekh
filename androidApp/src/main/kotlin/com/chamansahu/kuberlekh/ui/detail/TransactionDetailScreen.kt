@@ -122,6 +122,11 @@ fun TransactionDetailScreen(state: AppState, id: String, contentPadding: Padding
             )
         }
 
+        val showTip = remember(state.version) { state.tipVisible(com.chamansahu.kuberlekh.ui.tour.Tour.Tip.DETAIL) }
+        if (showTip) com.chamansahu.kuberlekh.ui.tour.TipCard(com.chamansahu.kuberlekh.ui.tour.Tour.Tip.DETAIL) {
+            state.dismissTip(com.chamansahu.kuberlekh.ui.tour.Tour.Tip.DETAIL)
+        }
+
         // Summary
         SectionCard {
             Row(verticalAlignment = Alignment.CenterVertically) {

@@ -96,6 +96,7 @@ object BackupJson {
         put("institution", t.institution)
         put("note", t.note)
         put("merchantKey", t.merchantKey)
+        t.balance?.let { put("balance", it.paise) }
     }
 
     private fun txn(o: JsonObject) = Transaction(
@@ -120,6 +121,7 @@ object BackupJson {
         institution = o.str("institution"),
         note = o.str("note"),
         merchantKey = o.str("merchantKey"),
+        balance = o["balance"]?.jsonPrimitive?.longOrNull?.let(::Money),
     )
 
     private fun JsonObject.str(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNullSafe()
