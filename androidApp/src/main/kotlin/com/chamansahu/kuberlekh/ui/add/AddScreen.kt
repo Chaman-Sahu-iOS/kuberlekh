@@ -36,6 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -106,6 +107,8 @@ fun AddScreen(state: AppState, contentPadding: PaddingValues, onDone: () -> Unit
         applyText(text)
     }
 
+    val showTip = remember(state.version) { state.tipVisible(com.chamansahu.kuberlekh.ui.tour.Tour.Tip.ADD) }
+
     // Layout: the top part scrolls if needed; keypad, Speak and Save are always visible at the bottom.
     Column(
         Modifier
@@ -118,6 +121,9 @@ fun AddScreen(state: AppState, contentPadding: PaddingValues, onDone: () -> Unit
             Modifier.weight(1f).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            if (showTip) com.chamansahu.kuberlekh.ui.tour.TipCard(com.chamansahu.kuberlekh.ui.tour.Tour.Tip.ADD) {
+                state.dismissTip(com.chamansahu.kuberlekh.ui.tour.Tour.Tip.ADD)
+            }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 FilterChip(selected = !received, onClick = { if (received) { received = false; categoryId = null; categoryPicked = false } },
                     label = { Text("− Spent") })

@@ -9,6 +9,7 @@ import android.service.notification.StatusBarNotification
 import com.chamansahu.kuberlekh.core.model.RawEvent
 import com.chamansahu.kuberlekh.core.model.SourceType
 import com.chamansahu.kuberlekh.core.parse.AlertFilter
+import com.chamansahu.kuberlekh.core.parse.BankEmail
 import com.chamansahu.kuberlekh.engineHost
 import kotlin.concurrent.thread
 
@@ -28,6 +29,7 @@ class PaymentNotificationListener : NotificationListenerService() {
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         val pkg = sbn.packageName ?: return
+        if (pkg in BankEmail.APPS) { onMail(sbn); return }
         if (pkg !in AlertFilter.DEFAULT_NOTIFICATION_PACKAGES) return
         val n = sbn.notification ?: return
         if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
@@ -49,6 +51,34 @@ class PaymentNotificationListener : NotificationListenerService() {
         val event = RawEvent("ntf-${sbn.postTime}-${sbn.key.hashCode()}", SourceType.NOTIFICATION, pkg, text, sbn.postTime)
         thread(name = "ntf-ingest") {
             NotificationSamples.record(context, pkg, text, sbn.postTime)
+            context.engineHost.write { it.ingest(event) }
+        }
+    }
+
+    /**
+     * A mail app's notification. Only its sender name is read first; unless that is a bank (and the
+     * user turned bank email alerts on), the notification is left alone without reading anything else.
+     */
+    private fun onMail(sbn: StatusBarNotification) {
+        val context = applicationContext
+        if (!BankEmailAlerts.isOn(context)) return
+        val n = sbn.notification ?: return
+        if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
+        val extras = n.extras ?: return
+        val sender = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
+        val domain = BankEmail.senderDomain(sender) ?: return
+        // A bank's mail: subject and preview (Gmail puts both in the big text).
+        val body = (extras.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: extras.getCharSequence(Notification.EXTRA_TEXT))?.toString().orEmpty()
+        if (body.isBlank()) return
+        val dedupeKey = "${sbn.key}|${body.hashCode()}"
+        synchronized(recent) {
+            if (dedupeKey in recent) return
+            recent.addLast(dedupeKey)
+            while (recent.size > 50) recent.removeFirst()
+        }
+        val event = RawEvent("eml-${sbn.postTime}-${body.hashCode()}", SourceType.EMAIL, BankEmail.eventSender(domain), body, sbn.postTime)
+        thread(name = "eml-ingest") {
+            NotificationSamples.record(context, "email:$domain", body, sbn.postTime)
             context.engineHost.write { it.ingest(event) }
         }
     }

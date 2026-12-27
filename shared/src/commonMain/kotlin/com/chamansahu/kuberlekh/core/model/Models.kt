@@ -110,6 +110,8 @@ data class Transaction(
      * matches the next SMS. Null for rows saved by older versions (the key of [merchant] is used then).
      */
     val merchantKey: String? = null,
+    /** The account balance (or card's available limit) the bank's message gave after this transaction. */
+    val balance: Money? = null,
 ) {
     /** Only spends need a category; money coming in, transfers and card bill payments never ask "who is this?". */
     val needsReview: Boolean

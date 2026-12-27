@@ -66,7 +66,7 @@ class AlertFilter(
             "com.flipkart.android",
         )
         val DEFAULT_EMAIL_DOMAINS = setOf(
-            "hdfcbank.net", "icicibank.com", "sbi.co.in", "axisbank.com", "kotak.com",
+            "hdfcbank.net", "icicibank.com", "sbi.co.in", "axisbank.com", "kotak.com", "centralbank.co.in",
             "amazon.in", "flipkart.com", "swiggy.in", "zomato.com",
         )
 

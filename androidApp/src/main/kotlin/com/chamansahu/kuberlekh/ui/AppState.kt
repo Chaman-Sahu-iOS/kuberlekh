@@ -53,6 +53,13 @@ class AppState(
     fun reminderTime(): Pair<Int, Int> = com.chamansahu.kuberlekh.reminder.Reminders.run { hour(context) to minute(context) }
     fun setReminder(on: Boolean, hour: Int, minute: Int) = com.chamansahu.kuberlekh.reminder.Reminders.set(context, on, hour, minute)
     fun reminderSuggestionDismissed(): Boolean = com.chamansahu.kuberlekh.reminder.Reminders.suggestionDismissed(context)
+    // App tour (welcome pages + one-time tips). Only "seen" flags are stored.
+    fun welcomeSeen(): Boolean = com.chamansahu.kuberlekh.ui.tour.Tour.welcomeSeen(context)
+    fun finishWelcome() { com.chamansahu.kuberlekh.ui.tour.Tour.setWelcomeSeen(context); version++ }
+    fun tipVisible(tip: com.chamansahu.kuberlekh.ui.tour.Tour.Tip): Boolean = !com.chamansahu.kuberlekh.ui.tour.Tour.tipSeen(context, tip.name)
+    fun dismissTip(tip: com.chamansahu.kuberlekh.ui.tour.Tour.Tip) { com.chamansahu.kuberlekh.ui.tour.Tour.setTipSeen(context, tip.name); version++ }
+    fun replayTour() { com.chamansahu.kuberlekh.ui.tour.Tour.reset(context); version++ }
+
     fun dismissReminderSuggestion() { com.chamansahu.kuberlekh.reminder.Reminders.dismissSuggestion(context); version++ }
     fun canNotify(): Boolean = com.chamansahu.kuberlekh.reminder.Reminders.canNotify(context)
     fun lastBackupAt(): Long? = com.chamansahu.kuberlekh.reminder.Reminders.lastBackupAt(context)
@@ -365,7 +372,57 @@ class AppState(
     fun notificationsAllowed(): Boolean = PaymentNotificationListener.enabled(context)
 
     fun captureMode(): CaptureMode =
-        CaptureModeResolver.resolve(CaptureCapabilities(sms = smsAllowed(), notifications = notificationsAllowed(), email = false))
+        CaptureModeResolver.resolve(CaptureCapabilities(sms = smsAllowed(), notifications = notificationsAllowed(), email = notificationsAllowed() && bankEmailOn()))
+
+    // Bank alert emails, read from Gmail/Outlook notifications (bank senders only). Off by default.
+    fun bankEmailOn(): Boolean = com.chamansahu.kuberlekh.capture.BankEmailAlerts.isOn(context)
+    fun setBankEmail(on: Boolean) { com.chamansahu.kuberlekh.capture.BankEmailAlerts.set(context, on); version++ }
+
+    // Spends with no SMS, found from the balance in the bank messages that still come.
+    fun balanceGaps(): List<com.chamansahu.kuberlekh.core.match.BalanceGap> = host.read { it.balanceGaps() }
+    fun addGap(id: String) {
+        host.write { it.addGapAsSpend(id) }
+        notice = "Added. Pick a category for it in Review."
+    }
+    fun ignoreGap(id: String) {
+        host.write { it.dismissGap(id) }
+        notice = "Okay, ignored."
+    }
+
+    /** Accounts the app has seen, for "which account is this statement for?": bank and last 4 digits. */
+    fun knownAccounts(): List<Pair<String, String?>> = host.read { e ->
+        e.transactions().filter { it.accountLast4 != null && it.mode != com.chamansahu.kuberlekh.core.model.PaymentMode.CREDIT_CARD }
+            .groupBy { it.accountLast4!! to it.institution?.substringBefore(" · ") }
+            .entries.sortedByDescending { it.value.size }.map { it.key }
+    }
+
+    var statementStatus by mutableStateOf<String?>(null)
+
+    /** Reads a statement file (CSV or .xlsx) and adds what the app missed, on a background thread. */
+    fun importStatement(bytes: ByteArray, fileName: String?, account: Pair<String, String?>?) {
+        statementStatus = "Reading the statement…"
+        thread(name = "statement-import") {
+            val msg = runCatching {
+                when (val f = com.chamansahu.kuberlekh.statement.StatementFile.rows(bytes, fileName)) {
+                    is com.chamansahu.kuberlekh.statement.StatementFile.Result.Unsupported -> f.why
+                    is com.chamansahu.kuberlekh.statement.StatementFile.Result.Rows -> {
+                        val p = com.chamansahu.kuberlekh.core.statement.StatementReader.read(f.rows, offsetMinutes)
+                        if (p.rows.isEmpty()) p.problem ?: "No transactions found in this file."
+                        else {
+                            val r = host.write { it.importStatement(p.rows, account?.first, account?.second) }
+                            buildString {
+                                append("${p.rows.size} lines read · ${r.matched} already in the app · ${r.added.size} added to review")
+                                if (r.alreadyImported > 0) append(" · ${r.alreadyImported} imported before")
+                                if (r.deleted > 0) append(" · ${r.deleted} you had deleted")
+                                if (r.replacedGapEntries > 0) append(" · ${r.replacedGapEntries} \"Spent with no SMS\" replaced by the real payments")
+                            }
+                        }
+                    }
+                }
+            }.getOrElse { "Couldn't read this file." }
+            main.post { statementStatus = msg; version++ }
+        }
+    }
 
     // Debug-only masked notification samples (for writing templates).
     val canCollectSamples: Boolean get() = NotificationSamples.available(context)

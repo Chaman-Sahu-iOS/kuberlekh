@@ -55,6 +55,7 @@ fun InsightsScreen(state: AppState, contentPadding: PaddingValues, onOpen: (Stri
     var year by rememberSaveable { mutableStateOf(curYear) }
     var month by rememberSaveable { mutableStateOf(curMonth) }
     val r = remember(version, year, month) { state.monthReport(year, month) }
+    val showTip = remember(version) { state.tipVisible(com.chamansahu.kuberlekh.ui.tour.Tour.Tip.INSIGHTS) }
     var openGroup by rememberSaveable(year, month) { mutableStateOf<String?>(null) }
     var openMerchant by rememberSaveable(year, month) { mutableStateOf<String?>(null) }
     // A category line (spending or money in) opened to show its entries.
@@ -85,6 +86,11 @@ fun InsightsScreen(state: AppState, contentPadding: PaddingValues, onOpen: (Stri
             }
         }
 
+        if (showTip) item {
+            com.chamansahu.kuberlekh.ui.tour.TipCard(com.chamansahu.kuberlekh.ui.tour.Tour.Tip.INSIGHTS) {
+                state.dismissTip(com.chamansahu.kuberlekh.ui.tour.Tour.Tip.INSIGHTS)
+            }
+        }
         // Summary
         item {
             SectionCard {
