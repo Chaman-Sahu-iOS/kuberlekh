@@ -255,6 +255,20 @@ fun SettingsScreen(state: AppState, contentPadding: PaddingValues, onBack: () ->
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.primary,
                     )
+                    // Bank alert emails: banks still email small payments that no longer get an SMS.
+                    var emailOn by remember { mutableStateOf(state.bankEmailOn()) }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Bank email alerts", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "Reads transaction alerts from your bank in Gmail or Outlook notifications, for payments with no SMS. " +
+                                    "Only mail from your bank's name is read; all other mail is ignored. Off by default.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(checked = emailOn, onCheckedChange = { emailOn = it; state.setBankEmail(it) })
+                    }
                 }
                 Text(
                     "Mode: " + when (state.captureMode()) {
@@ -350,6 +364,15 @@ fun SettingsScreen(state: AppState, contentPadding: PaddingValues, onBack: () ->
             }
         }
         item { ReminderSection(state) }
+        item {
+            SectionCard {
+                Text("App tour", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text("See the welcome pages and the tip on each screen again.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedButton(onClick = { state.replayTour(); onBack() }) { Text("Show the app tour again") }
+            }
+        }
+        item { StatementSection(state) }
         item { BackupSection(state) }
         item {
             SectionCard {

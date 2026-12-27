@@ -48,6 +48,24 @@ and every phase ends with a security gate. If a change can't meet a rule here, s
 - Notification text is generic ("Any cash spends today?", "N waiting in To review", backup nudge) with a private lock-screen version: never amounts, names or categories.
 - Last-backup time stored in plain app-private preferences (not sensitive).
 
+## Bank email alerts (Dec 2026)
+
+- Off by default; a separate switch in Settings, and it needs notification access, which the user grants in Android's own screen.
+- Only Gmail and Outlook notifications are looked at, and only their sender name first. Unless the sender is a known bank (HDFC, ICICI, SBI, Axis, Kotak, Central Bank of India), nothing else in the notification is read.
+- The mailbox is never opened; no account sign-in, no INTERNET permission. Text stays in memory while parsed; only parsed fields are stored.
+- A display name can be faked by a phishing mail, so an email-only entry is a draft (to review), never confirmed by itself.
+
+## Bank statement import (Dec 2026)
+
+- The user picks the file (Android's file picker; no storage permission). CSV and .xlsx only; PDF and old .xls are refused with a message.
+- The file is read in memory (10 MB cap) and not copied or kept. Header lines (name, address, account details) are skipped and never stored.
+- Only parsed fields of each transaction row are stored, like SMS. Rows the app already had are matched, not duplicated; missing ones are added as drafts to review.
+
+## Balance-gap check (Dec 2026)
+
+- Uses only the balance figure already parsed from bank SMS (new column `balance_paise`, schema v8). It never adds a spend by itself: the user taps Add or Ignore.
+- It stays silent for any account whose balance figures don't reconcile at least 95% of the time (on real data, several banks' "balance" is stale), so it can't invent spends.
+
 ## Security gates
 
 - [ ] **Phase 0:** threat model reviewed; `tools/mask_corpus.py` checked on a real export; secrets policy agreed (this file).
