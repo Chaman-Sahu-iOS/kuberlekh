@@ -58,3 +58,9 @@ keystore.properties
 secrets/
 google-services.json
 GoogleService-Info.plist
+
+# --- Firebase App Distribution (local only)
+tools/firebase-app-id
+tools/firebase-account
+.firebaserc
+firebase-debug.log
