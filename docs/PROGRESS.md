@@ -76,6 +76,11 @@ Working rules: security at every step (`docs/SECURITY.md`); no permission before
 
 ## Log (newest first)
 
+### 27 Dec 2026 (test builds for friends: Firebase App Distribution)
+- No Firebase code in the app (no SDK, no `google-services.json`, still no INTERNET permission): the Mac uploads the APK with the Firebase CLI. `tools/distribute.sh "notes"` runs core tests, builds a signed shrunk release APK, sends it to the `friends` group.
+- Release signing from git-ignored `keystore.properties` → keystore outside the repo (`~/.android-keys/`); release stays unsigned without it. R8 keep rules for SQLCipher (`proguard-rules.pro`) since release builds hadn't been tried. `tools/firebase-app-id` git-ignored.
+- Setup steps for Chaman (keystore, Firebase project, group, CLI) in `docs/DISTRIBUTION.md`. **First signed release build still to be tried on a phone** (shrinker can break things only a release build shows).
+
 ### 26 Dec 2026 (small payments with no SMS: RBI 2027 rule)
 - Real data (masked corpus, totals only): 73% of spends by count are ₹500 or less (4% by amount). HDFC stops UPI SMS ≤ ₹500 from 1 Jan 2027, ICICI from 7 Jan.
 - **Balance-gap check** (`match/BalanceGaps.kt`): between two balance-bearing SMS on one account, money that left beyond the recorded entries → a "Spent with no SMS" card on Home (Add as spend / Ignore; added = draft named "Spent with no SMS"; ignored ids kept with tombstones as `gap:`). Entries now keep the SMS balance (`Transaction.balance`, column `balance_paise`, **schema v8**, `7.sqm`; backup carries it; re-import fills it). On real data the raw check found 122 false gaps: Pluxee, ICICI card and some SBI "balances" don't change after spends, and Central Bank's wobble ±. So it only reports for an account whose balances reconcile ≥95% over ≥20 steps: on Chaman's data it is silent (0 gaps), by design.
