@@ -225,3 +225,6 @@ data class UiInsights(
     val moneyIn: List<UiLine>,
     val moneyInTotal: String,
 )
+
+/** What a restored backup brought: the platform saves [ownerNames] in its secure storage. */
+data class UiRestore(val count: Int, val ownerNames: List<String>)

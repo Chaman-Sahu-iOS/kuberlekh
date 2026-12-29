@@ -4,6 +4,8 @@ import KuberLekhCore
 /// Month total, daily bars, cards that need you, top categories and recent entries.
 struct HomeView: View {
     @EnvironmentObject private var model: AppModel
+    @AppStorage("reminderOn") private var reminderOn = false
+    @AppStorage("reminderSuggestDismissed") private var suggestDismissed = false
 
     var body: some View {
         ScrollView {
@@ -22,6 +24,8 @@ struct HomeView: View {
                             Button("Back up now in Settings") { model.showSettings = true }.font(.subheadline.weight(.semibold))
                         }
                     }
+                    // Spends are added by hand on iPhone for now: suggest a daily reminder once.
+                    if !reminderOn && !suggestDismissed { reminderSuggestion }
                     if !s.topGroups.isEmpty {
                         Card {
                             CardTitle(text: "Top categories")
@@ -89,6 +93,19 @@ struct HomeView: View {
             }
         }
         .padding(.top, 8)
+    }
+
+    private var reminderSuggestion: some View {
+        Card {
+            CardTitle(text: "Adding spends by hand?")
+            Hint(text: "Turn on a daily reminder so nothing is missed.")
+            HStack(spacing: 16) {
+                Button("Set a reminder in Settings") { model.showSettings = true }
+                Button("No thanks") { suggestDismissed = true }
+            }
+            .font(.subheadline.weight(.semibold))
+            .buttonStyle(.borderless)
+        }
     }
 
     private func reviewBanner(_ count: Int) -> some View {

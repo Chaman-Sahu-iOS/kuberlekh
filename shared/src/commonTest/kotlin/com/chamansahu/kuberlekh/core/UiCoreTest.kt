@@ -4,6 +4,8 @@ import com.chamansahu.kuberlekh.core.app.ReviewKind
 import com.chamansahu.kuberlekh.core.app.Tone
 import com.chamansahu.kuberlekh.core.app.UiCore
 import com.chamansahu.kuberlekh.core.app.UiFormat
+import com.chamansahu.kuberlekh.core.backup.BackupCrypto
+import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -138,5 +140,55 @@ class UiCoreTest {
         assertTrue(i.groups.sumOf { it.share } in 0.99..1.01)
         assertEquals(i.days.size, i.paceNow.size)
         assertTrue(ui.insights(y, m - 1, now).canGoNext)
+    }
+    /** Stand-in for platform crypto: not secure, but a wrong key or changed header fails like GCM. */
+    private object UiFakeCrypto : BackupCrypto {
+        private val rnd = Random(7)
+        override fun randomBytes(n: Int) = rnd.nextBytes(n)
+        override fun deriveKey(password: CharArray, salt: ByteArray, iterations: Int): ByteArray {
+            val k = ByteArray(32)
+            (password.concatToString().encodeToByteArray() + salt + iterations.toString().encodeToByteArray())
+                .forEachIndexed { i, b -> k[i % 32] = (k[i % 32] * 31 + b).toByte() }
+            return k
+        }
+        private fun tag(key: ByteArray, aad: ByteArray, data: ByteArray): ByteArray {
+            val t = ByteArray(16)
+            (key + aad + data).forEachIndexed { i, b -> t[i % 16] = (t[i % 16] * 17 + b + i).toByte() }
+            return t
+        }
+        private fun xor(key: ByteArray, iv: ByteArray, d: ByteArray) = ByteArray(d.size) { (d[it].toInt() xor key[it % 32].toInt() xor iv[it % 12].toInt()).toByte() }
+        override fun seal(key: ByteArray, iv: ByteArray, plaintext: ByteArray, aad: ByteArray) =
+            xor(key, iv, plaintext).let { it + tag(key, aad, it) }
+        override fun open(key: ByteArray, iv: ByteArray, ciphertext: ByteArray, aad: ByteArray): ByteArray {
+            val body = ciphertext.copyOfRange(0, ciphertext.size - 16)
+            check(tag(key, aad, body).contentEquals(ciphertext.copyOfRange(ciphertext.size - 16, ciphertext.size)))
+            return xor(key, iv, body)
+        }
+    }
+
+    @Test fun backupRoundTripNamesAndCategories() {
+        val e = ExpenseEngine()
+        val ui = UiCore(e, ist)
+        e.ingest(sbi("SAGAR STORES", 60, 1))
+        ui.setOwnerNames(listOf(" Chaman Sahu ", "Chaman Sahu"), announce = true)
+        assertEquals("Saved.", ui.takeNotice()?.text)
+        assertEquals("Use at least 8 characters", ui.backupPasswordProblem("short"))
+        val file = ui.sealBackup("good password", listOf("Chaman Sahu"), TestData.T0, UiFakeCrypto)
+        val other = UiCore(ExpenseEngine(), ist)
+        val wrong = kotlin.runCatching { other.openBackup(file, "bad password", UiFakeCrypto) }.exceptionOrNull()
+        assertEquals("Wrong password, or the file was changed.", wrong?.message)
+        assertEquals(0, other.count())
+        val r = other.openBackup(file, "good password", UiFakeCrypto)
+        assertEquals(1, r.count)
+        assertEquals(listOf("Chaman Sahu"), r.ownerNames)
+        assertNull(other.takeNotice())
+        assertTrue(ui.csv().contains("SAGAR STORES") || ui.csv().contains("Sagar"))
+        val id = ui.addCategory("Gym", "personal")
+        assertEquals(listOf("Gym"), ui.customCategories().map { it.label })
+        assertEquals(0, ui.categoryUseCount(id))
+        ui.deleteCategory(id)
+        assertTrue(ui.customCategories().isEmpty())
+        ui.deleteAllData()
+        assertEquals(0, ui.count())
     }
 }
