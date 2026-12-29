@@ -6,6 +6,7 @@ import app.cash.sqldelight.driver.native.NativeSqliteDriver
 import co.touchlab.sqliter.DatabaseConfiguration
 import com.chamansahu.kuberlekh.core.ExpenseEngine
 import com.chamansahu.kuberlekh.core.IngestResult
+import com.chamansahu.kuberlekh.core.app.UiCore
 import com.chamansahu.kuberlekh.core.db.KuberLekhDb
 import com.chamansahu.kuberlekh.core.demo.DemoData
 import com.chamansahu.kuberlekh.core.insights.Insights
@@ -39,7 +40,7 @@ data class IosRow(
 )
 
 /**
- * The iPhone app's door into the shared engine (spike, phase 1).
+ * The iPhone app's door into the shared engine: opens the encrypted database and hands the screens [ui].
  *
  * Opens the app database with SQLCipher using [passphrase] (32 random bytes from the Keychain,
  * hex). [encryption] reports what actually happened: SQLCipher answers `PRAGMA cipher_version`;
@@ -47,9 +48,17 @@ data class IosRow(
  *
  * Call from ONE serial queue: the engine is not thread-safe, exactly as on Android (EngineHost).
  */
-class IosCore @Throws(Throwable::class) constructor(private val basePath: String, private val passphrase: String) {
+class IosCore @Throws(Throwable::class) constructor(
+    private val basePath: String,
+    private val passphrase: String,
+    offsetMinutes: Int,
+) {
     private var driver: SqlDriver = openDriver()
     private var engine: ExpenseEngine = newEngine(driver)
+
+    /** Everything the screens read and do (shared with the Android wording). Same serial queue as the rest. */
+    var ui: UiCore = UiCore(engine, offsetMinutes)
+        private set
 
     /** "SQLCipher 4.x.y" when the file is encrypted, or null when SQLCipher isn't linked. */
     var cipherVersion: String? = readCipherVersion(driver)
@@ -89,6 +98,7 @@ class IosCore @Throws(Throwable::class) constructor(private val basePath: String
         driver.close()
         driver = openDriver()
         engine = newEngine(driver)
+        ui = UiCore(engine, ui.offsetMinutes)
         cipherVersion = readCipherVersion(driver)
         return count()
     }

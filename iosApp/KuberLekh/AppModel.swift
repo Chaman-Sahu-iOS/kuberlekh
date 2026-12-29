@@ -1,19 +1,43 @@
 import Foundation
+import SwiftUI
 import KuberLekhCore
 
-/// Swift side of the shared engine (spike). Like Android's EngineHost: every engine call runs on one
-/// serial queue (`queue`); results are copied into @Published values on the main queue for SwiftUI.
-/// `core` is only ever touched on `queue`.
+enum AppTab: Hashable { case home, activity, add, split, insights }
+
+/// Swift side of the shared engine, like Android's EngineHost + AppState.
+///
+/// Every engine call runs on one serial queue (`queue`); `core` is only touched there. After each
+/// change the screens' data is rebuilt there and published on the main queue for SwiftUI.
 final class AppModel: ObservableObject {
-    @Published private(set) var status = "Opening the encrypted database…"
+    // Opening
+    @Published private(set) var ready = false
+    @Published private(set) var failure: String?
     @Published private(set) var encryption: String?
     @Published private(set) var encrypted = false
+
+    // Screens
+    @Published private(set) var home: UiHome?
+    @Published private(set) var activity: UiActivity?
+    @Published private(set) var reviewCount = 0
     @Published private(set) var count = 0
-    @Published private(set) var monthSpent = "₹0"
-    @Published private(set) var toReview = 0
-    @Published private(set) var rows: [IosRow] = []
-    @Published private(set) var lastAction: String?
-    @Published private(set) var failure: String?
+    /// Bumped after every change, so open pages (details, search) reload.
+    @Published private(set) var version = 0
+
+    // Pickers (change only when you add a category)
+    @Published private(set) var spendCategories: [UiCategory] = []
+    @Published private(set) var moneyInCategories: [UiCategory] = []
+    @Published private(set) var frequentCategories: [UiCategory] = []
+    @Published private(set) var categoryGroups: [UiOption] = []
+    @Published private(set) var groupOptions: [UiOption] = []
+    @Published private(set) var modeOptions: [UiOption] = []
+    @Published private(set) var monthOptions: [UiOption] = []
+
+    // Bottom message ("Deleted · Undo")
+    @Published private(set) var notice: UiNotice?
+    private var noticeToken = UUID()
+
+    @Published var tab: AppTab = .home
+    @Published var showSettings = false
 
     private let queue = DispatchQueue(label: "com.chamansahu.kuberlekh.engine")
     private var core: IosCore?
@@ -22,98 +46,122 @@ final class AppModel: ObservableObject {
         queue.async { self.open() }
     }
 
-    // MARK: - Spike buttons
+    static var now: Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
+    static var offsetMinutes: Int32 { Int32(TimeZone.current.secondsFromGMT() / 60) }
 
-    func addSample() {
-        run("Sample data added") { core, now in core.addSample(nowMillis: now, offsetMinutes: Self.offsetMinutes) }
-    }
+    // MARK: - Calls from the screens
 
-    func addChai() {
-        run("Added ₹120 chai (spent, cash)") { core, now in core.addCash(paise: 12_000, note: "Chai", received: false, nowMillis: now) }
-    }
-
-    func addReceived() {
-        run("Added ₹500 from Papa (received)") { core, now in core.addCash(paise: 50_000, note: "Papa", received: true, nowMillis: now) }
-    }
-
-    /// The same kind of text a Shortcuts automation will hand over in phase 3 (an invented sample).
-    func testBankSMS() {
+    /// Runs a change on the engine queue, then refreshes every screen and shows its message.
+    func perform(_ work: @escaping (UiCore) -> Void) {
         queue.async {
             guard let core = self.core else { return }
-            let now = IosCore.companion.nowMillis()
-            let result = core.logBankMessage(
-                id: "spike-\(now)", sender: "AD-HDFCBK",
-                text: "Spent Rs.240.00 On HDFC Bank Card 4521 At UDUPI CAFE On 2026-12-22:13:05:11. Not You? Call 18002586161",
-                receivedAtMillis: now)
-            self.publish(core, action: "Test bank SMS: \(result)")
+            core.ui.offsetMinutes = Self.offsetMinutes
+            work(core.ui)
+            self.publish(core)
         }
     }
 
-    /// Closes and reopens the database with the Keychain key: proves the data survives and the key works.
-    func reopen() {
-        queue.async {
-            guard let core = self.core else { return }
-            do {
-                let n = try core.reopen()
-                self.publish(core, action: "Reopened: \(n) entries still there")
-            } catch {
-                self.fail("Reopen failed: \(error.localizedDescription)")
+    /// Reads something for one page (details, search) without changing anything.
+    func read<T>(_ work: @escaping (UiCore) -> T) async -> T? {
+        await withCheckedContinuation { cont in
+            queue.async {
+                guard let core = self.core else { cont.resume(returning: nil); return }
+                cont.resume(returning: work(core.ui))
             }
         }
     }
 
-    func deleteAll() {
-        run("Everything deleted") { core, _ in core.deleteAll() }
+    /// Like [perform], for a change whose result the screen needs (e.g. the new category's id).
+    func change<T>(_ work: @escaping (UiCore) -> T) async -> T? {
+        await withCheckedContinuation { cont in
+            queue.async {
+                guard let core = self.core else { cont.resume(returning: nil); return }
+                let result = work(core.ui)
+                self.publish(core)
+                cont.resume(returning: result)
+            }
+        }
+    }
+
+    func undo() {
+        notice = nil
+        perform { $0.undo() }
+    }
+
+    func dismissNotice() {
+        notice = nil
+        queue.async { self.core?.ui.noticeDismissed() }
+    }
+
+    /// Developer tools (the old spike screen) need the raw core.
+    func withCore(_ work: @escaping (IosCore) -> Void) {
+        queue.async {
+            guard let core = self.core else { return }
+            work(core)
+            self.publish(core)
+        }
     }
 
     // MARK: - Engine plumbing (on `queue` only)
-
-    private static var offsetMinutes: Int32 { Int32(TimeZone.current.secondsFromGMT() / 60) }
-
-    private func run(_ message: String, _ work: @escaping (IosCore, Int64) -> Void) {
-        queue.async {
-            guard let core = self.core else { return }
-            work(core, IosCore.companion.nowMillis())
-            self.publish(core, action: message)
-        }
-    }
 
     private func open() {
         do {
             let dir = try Self.databaseDirectory()
             let key = try DatabaseKey.loadOrCreate()
-            let opened = try IosCore(basePath: dir.path, passphrase: key)
+            let opened = try IosCore(basePath: dir.path, passphrase: key, offsetMinutes: Self.offsetMinutes)
             core = opened
-            publish(opened, action: nil)
+            publish(opened)
         } catch {
-            fail("Couldn't open the database: \(error.localizedDescription)")
+            DispatchQueue.main.async {
+                self.failure = "Couldn't open the database: \(error.localizedDescription)"
+            }
         }
     }
 
-    private func publish(_ core: IosCore, action: String?) {
-        let now = IosCore.companion.nowMillis()
+    private func publish(_ core: IosCore) {
+        let ui = core.ui
+        let now = Self.now
+        let home = ui.home(nowMillis: now, lastBackupMillis: Prefs.lastBackupAt)
+        let activity = ui.activity(nowMillis: now)
+        let n = Int(ui.count())
+        let notice = ui.takeNotice()
+        let spend = ui.spendCategories()
+        let moneyIn = ui.moneyInCategories()
+        let frequent = ui.frequent()
+        let groups = ui.categoryGroups()
+        let groupOptions = ui.groupOptions()
+        let modes = ui.modeOptions()
+        let months = ui.monthOptions(nowMillis: now)
         let enc = core.cipherVersion
         let isEncrypted = core.encrypted
-        let n = Int(core.count())
-        let spent = core.monthSpent(nowMillis: now, offsetMinutes: Self.offsetMinutes)
-        let review = Int(core.toReviewCount(nowMillis: now))
-        let latest = core.rows(limit: 50)
         DispatchQueue.main.async {
+            self.home = home
+            self.activity = activity
+            self.reviewCount = Int(activity.reviewCount)
+            self.count = n
+            self.spendCategories = spend
+            self.moneyInCategories = moneyIn
+            self.frequentCategories = frequent
+            self.categoryGroups = groups
+            self.groupOptions = groupOptions
+            self.modeOptions = modes
+            self.monthOptions = months
             self.encryption = enc
             self.encrypted = isEncrypted
-            self.count = n
-            self.monthSpent = spent
-            self.toReview = review
-            self.rows = latest
-            self.status = isEncrypted ? "Open and encrypted" : "Open but NOT encrypted"
-            if let action { self.lastAction = action }
+            self.version += 1
+            self.ready = true
+            if let notice { self.show(notice) }
         }
     }
 
-    private func fail(_ message: String) {
-        DispatchQueue.main.async {
-            self.failure = message
-            self.status = "Error"
+    private func show(_ n: UiNotice) {
+        notice = n
+        let token = UUID()
+        noticeToken = token
+        let seconds: UInt64 = n.canUndo ? 6 : 4
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: seconds * 1_000_000_000)
+            if self.noticeToken == token { self.dismissNotice() }
         }
     }
 
@@ -131,4 +179,18 @@ final class AppModel: ObservableObject {
         try dir.setResourceValues(values)
         return dir
     }
+}
+
+/// Small, non-personal settings (seen-tips flags, last backup time). No amounts, names or messages.
+enum Prefs {
+    private static let d = UserDefaults.standard
+
+    static var lastBackupAt: Int64 {
+        get { Int64(d.double(forKey: "lastBackupAt")) }
+        set { d.set(Double(newValue), forKey: "lastBackupAt") }
+    }
+
+    static func tipSeen(_ tip: Tip) -> Bool { d.bool(forKey: "tip_\(tip.rawValue)") }
+    static func setTipSeen(_ tip: Tip) { d.set(true, forKey: "tip_\(tip.rawValue)") }
+    static func resetTips() { Tip.allCases.forEach { d.removeObject(forKey: "tip_\($0.rawValue)") } }
 }

@@ -6,7 +6,7 @@ struct KuberLekhApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            RootView()
                 .environmentObject(model)
         }
     }
