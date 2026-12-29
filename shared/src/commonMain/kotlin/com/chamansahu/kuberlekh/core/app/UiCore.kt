@@ -1,6 +1,12 @@
 package com.chamansahu.kuberlekh.core.app
 
 import com.chamansahu.kuberlekh.core.ExpenseEngine
+import com.chamansahu.kuberlekh.core.backup.BackupCrypto
+import com.chamansahu.kuberlekh.core.backup.BackupException
+import com.chamansahu.kuberlekh.core.backup.BackupFile
+import com.chamansahu.kuberlekh.core.backup.BackupJson
+import com.chamansahu.kuberlekh.core.backup.CsvExport
+import com.chamansahu.kuberlekh.core.classify.SelfTransferDetector
 import com.chamansahu.kuberlekh.core.categorize.CategoryCatalog
 import com.chamansahu.kuberlekh.core.categorize.CategoryInfo
 import com.chamansahu.kuberlekh.core.entry.AmountKeypad
@@ -377,6 +383,84 @@ class UiCore(private val engine: ExpenseEngine, var offsetMinutes: Int) {
         }
     }
 
+
+
+    // ---------------- Settings ----------------
+
+    /** Names as they'll be saved (trimmed, no duplicates). */
+    fun cleanNames(names: List<String>): List<String> = SelfTransferDetector.cleanNames(names)
+
+    /**
+     * Names on your bank accounts: payments to or from them are own transfers. Call at start-up with
+     * [announce] false, and from Settings with true (says how many drafts became transfers).
+     */
+    fun setOwnerNames(names: List<String>, announce: Boolean): Int {
+        val changed = engine.setOwnerNames(cleanNames(names))
+        if (announce) notice = when (changed) {
+            0 -> "Saved."
+            1 -> "Saved · 1 payment is now a transfer."
+            else -> "Saved · $changed payments are now transfers."
+        }
+        return changed
+    }
+
+    fun customCategories(): List<UiCategory> = CategoryCatalog.customCategories.map(::category)
+
+    fun categoryUseCount(id: String): Int = engine.countIn(id)
+
+    fun deleteCategory(id: String) {
+        val n = engine.deleteCategory(id)
+        notice = if (n > 0) "Category deleted. $n spends are now Uncategorised." else "Category deleted."
+    }
+
+    /** Deletes every transaction, learned rule and your own categories. Your names are kept. */
+    fun deleteAllData() {
+        engine.deleteAllData()
+        notice = "All transactions deleted."
+    }
+
+    fun addSampleData(nowMillis: Long) {
+        com.chamansahu.kuberlekh.core.demo.DemoData.seed(engine, nowMillis, offsetMinutes)
+        notice = "Sample data added."
+    }
+
+    /** Why a backup password is too weak, or "" when it's fine. */
+    fun backupPasswordProblem(password: String): String = BackupFile.passwordProblem(password) ?: ""
+
+    /** The password-locked backup file (.klbackup). Throws [BackupException] with a message to show. */
+    fun sealBackup(password: String, ownerNames: List<String>, nowMillis: Long, crypto: BackupCrypto): ByteArray {
+        val json = BackupJson.encode(engine.backupData(cleanNames(ownerNames), nowMillis))
+        val pw = password.toCharArray()
+        try {
+            return BackupFile.seal(json, pw, crypto)
+        } finally {
+            pw.fill(' ')
+        }
+    }
+
+    /**
+     * Replaces everything with the backup. The file is decrypted and read in full before anything on
+     * this phone changes. Throws [BackupException] (wrong password, not a backup…) with a message to show.
+     */
+    fun openBackup(bytes: ByteArray, password: String, crypto: BackupCrypto): UiRestore {
+        val pw = password.toCharArray()
+        val data = try {
+            BackupJson.decode(BackupFile.open(bytes, pw, crypto))
+        } catch (e: BackupException) {
+            throw e
+        } catch (e: Exception) {
+            throw BackupException(BackupException.Reason.DAMAGED, "This backup file is damaged.")
+        } finally {
+            pw.fill(' ')
+        }
+        val names = cleanNames(data.ownerNames)
+        val n = engine.restoreBackup(data.copy(ownerNames = names))
+        // The screen shows its own "Backup restored" message with the count.
+        return UiRestore(n, names)
+    }
+
+    /** Everything as a spreadsheet (not locked: Settings warns first). */
+    fun csv(): String = CsvExport.transactions(engine.transactions(), offsetMinutes)
 
     // ---------------- Insights ----------------
 

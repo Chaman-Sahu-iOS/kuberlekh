@@ -4,11 +4,17 @@ import KuberLekhCore
 /// Tab bar like Android: Home · Activity · + · Split · Insights. Settings opens from "Me" on Home.
 struct RootView: View {
     @EnvironmentObject private var model: AppModel
+    @EnvironmentObject private var lock: AppLock
     @Environment(\.scenePhase) private var scenePhase
+    @AppStorage("welcomeSeen") private var welcomeSeen = false
 
     var body: some View {
         Group {
-            if let failure = model.failure {
+            if lock.locked {
+                LockView()
+            } else if !welcomeSeen {
+                WelcomeView { model.tab = .home; welcomeSeen = true }
+            } else if let failure = model.failure {
                 ContentUnavailableView("Couldn't open your data", systemImage: "lock.trianglebadge.exclamationmark",
                                        description: Text(failure))
             } else if !model.ready {
@@ -20,6 +26,12 @@ struct RootView: View {
         .tint(Theme.accent)
         // SECURITY: hide amounts in the app switcher snapshot.
         .blur(radius: scenePhase == .active ? 0 : 24)
+        .onChange(of: scenePhase) { _, phase in lock.scene(phase) }
+        // The daily reminder was tapped: open Add.
+        .onReceive(NotificationCenter.default.publisher(for: Reminders.openAdd)) { _ in
+            model.showSettings = false
+            model.tab = .add
+        }
     }
 
     private var tabs: some View {
@@ -42,7 +54,9 @@ struct RootView: View {
                 .tag(AppTab.insights)
         }
         .overlay(alignment: .bottom) { NoticeBar().padding(.bottom, 58) }
-        .sheet(isPresented: $model.showSettings) { NavigationStack { SettingsView() }.environmentObject(model) }
+        .sheet(isPresented: $model.showSettings) {
+            NavigationStack { SettingsView() }.environmentObject(model).environmentObject(lock)
+        }
     }
 }
 

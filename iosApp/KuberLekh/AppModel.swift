@@ -8,7 +8,10 @@ enum AppTab: Hashable { case home, activity, add, split, insights }
 ///
 /// Every engine call runs on one serial queue (`queue`); `core` is only touched there. After each
 /// change the screens' data is rebuilt there and published on the main queue for SwiftUI.
-final class AppModel: ObservableObject {
+///
+/// `@unchecked Sendable`: the compiler can't see that discipline, but it is what keeps the class
+/// safe to hand to the engine queue from `async` calls (`read`, `change`).
+final class AppModel: ObservableObject, @unchecked Sendable {
     // Opening
     @Published private(set) var ready = false
     @Published private(set) var failure: String?
@@ -31,6 +34,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var groupOptions: [UiOption] = []
     @Published private(set) var modeOptions: [UiOption] = []
     @Published private(set) var monthOptions: [UiOption] = []
+    @Published private(set) var customCategories: [UiCategory] = []
 
     // Bottom message ("Deleted · Undo")
     @Published private(set) var notice: UiNotice?
@@ -93,6 +97,57 @@ final class AppModel: ObservableObject {
         queue.async { self.core?.ui.noticeDismissed() }
     }
 
+    // MARK: - Settings
+
+    /// Saves the names on your bank accounts (Keychain) and re-marks drafts; returns the cleaned list.
+    func saveOwnerNames(_ names: [String]) async -> [String] {
+        await change { ui -> [String] in
+            let clean = ui.cleanNames(names: names)
+            SecureStore.setOwnerNames(clean)
+            _ = ui.setOwnerNames(names: clean, announce: true)
+            return clean
+        } ?? names
+    }
+
+    /// The locked backup file. Throws with a message to show.
+    func backupFile(password: String) async throws -> Data {
+        let names = SecureStore.ownerNames()
+        let result: Result<Data, Error>? = await read { ui in
+            Result { try IosBackup.shared.save(ui: ui, password: password, ownerNames: names, nowMillis: Self.now, crypto: IosBackupCrypto()) }
+        }
+        guard let result else { throw BackupError.notOpen }
+        return try result.get()
+    }
+
+    /// Replaces everything with the backup; returns how many transactions came back.
+    /// Throws with a message to show (wrong password…).
+    func restore(_ file: Data, password: String) async throws -> Int {
+        let result: Result<Int, Error>? = await change { ui in
+            Result {
+                let r = try IosBackup.shared.restore(ui: ui, file: file, password: password, crypto: IosBackupCrypto())
+                SecureStore.setOwnerNames(r.ownerNames)
+                return Int(r.count)
+            }
+        }
+        guard let result else { throw BackupError.notOpen }
+        return try result.get()
+    }
+
+    func csvFile() async -> Data {
+        await read { IosBackup.shared.csv(ui: $0) } ?? Data()
+    }
+
+    /// After the backup file was saved where you chose.
+    func backupSaved() {
+        Prefs.lastBackupAt = Self.now
+        perform { $0.say(text: "Backup saved. Keep the password safe: it can't be recovered.") }
+    }
+
+    enum BackupError: LocalizedError {
+        case notOpen
+        var errorDescription: String? { "Your data isn't open yet. Try again in a moment." }
+    }
+
     /// Developer tools (the old spike screen) need the raw core.
     func withCore(_ work: @escaping (IosCore) -> Void) {
         queue.async {
@@ -109,6 +164,7 @@ final class AppModel: ObservableObject {
             let dir = try Self.databaseDirectory()
             let key = try DatabaseKey.loadOrCreate()
             let opened = try IosCore(basePath: dir.path, passphrase: key, offsetMinutes: Self.offsetMinutes)
+            _ = opened.ui.setOwnerNames(names: SecureStore.ownerNames(), announce: false)
             core = opened
             publish(opened)
         } catch {
@@ -132,6 +188,7 @@ final class AppModel: ObservableObject {
         let groupOptions = ui.groupOptions()
         let modes = ui.modeOptions()
         let months = ui.monthOptions(nowMillis: now)
+        let custom = ui.customCategories()
         let enc = core.cipherVersion
         let isEncrypted = core.encrypted
         DispatchQueue.main.async {
@@ -146,6 +203,7 @@ final class AppModel: ObservableObject {
             self.groupOptions = groupOptions
             self.modeOptions = modes
             self.monthOptions = months
+            self.customCategories = custom
             self.encryption = enc
             self.encrypted = isEncrypted
             self.version += 1
