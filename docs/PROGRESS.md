@@ -10,13 +10,13 @@ Update it at the end of every working session (newest entry on top of the log).
 - Visual blueprint (screens, flows, data flow, security): https://claude.ai/artifact/PhTDtfkLN62K6aKwxKiicN
 - Security rules: `docs/SECURITY.md` · Decisions: `docs/DECISIONS.md`
 
-## Where we are (updated 25 Dec 2026)
+## Where we are (updated 29 Dec 2026)
 
 **All branches through PR #30 are merged into `main`.** **Android base phase is complete and on `main`** (PR #22 merged `feature/delete-any`, which carries custom-categories → backup → notif-templates → delete-any). Anyone can install it and track spends automatically from bank SMS, or manually. **Gate 1 passed:** 99.9% of bank/card/wallet SMS in Chaman's real data parse correctly, 0 wrong. Debit/credit audit on the full masked corpus: 0 contradictions.
 
 | Area | Status |
 | --- | --- |
-| Shared KMP core (filter, parser, matcher, enricher, categorizer, learning, self-transfer, insights, search, backup, money roles) | Done, **178 core tests** passing |
+| Shared KMP core (filter, parser, matcher, enricher, categorizer, learning, self-transfer, insights, search, backup, money roles) | Done, **184 core tests** passing |
 | Parser templates (`parser-templates/v1/templates.json`) | 110 templates (103 verified on real SMS; 30 merchant `enrich`) + 48 ignore rules |
 | Encrypted storage (SQLDelight + SQLCipher, Keystore-wrapped key) | Android done; schema **v8** (`1.sqm`–`7.sqm`): txn, category_rule, pending_alert, merchant_alias, custom_category, deleted_event |
 | Capture | Android bank SMS (6-month import + live) = source of spends and credits. Payment-app notifications optional: only "money received" (PhonePe template); apps don't notify for outgoing payments |
@@ -28,7 +28,7 @@ Update it at the end of every working session (newest entry on top of the log).
 | Refund on the way | A shop's "refund initiated" SMS (e.g. Zomato) shows on Home and on the original order as "on the way", never counted; when the bank/card credit arrives it becomes the refund named "Zomato · <restaurant>" in the shop's category; Dismiss = "Not coming"; stops waiting after 10 days. Branch `feature/refund-on-the-way` |
 | Backup & export | Password-protected `.klbackup` (AES-256-GCM + PBKDF2 600k) save/restore via file picker; CSV export (warned, formula-safe) |
 | Security | App lock (biometric / PIN, 30 s), FLAG_SECURE, no INTERNET permission, Android backup off, raw SMS never stored or committed |
-| iOS app | Spike 1 committed (b004a85): shared engine + SQLCipher database on iPhone; Chaman to build and check on the test iPhone |
+| iOS app | Spike 1 passed on the test iPhone. Batch 1 of real screens on branch `ios/ui`: Home, Activity + review + search, Add, transaction page (shared `core/app/UiCore`). Batch 2 Insights + Split, batch 3 Settings/backup/Face ID/reminder/welcome/Shortcuts SMS action still to do |
 | Backend / sync / split | Not started (Phase 2) |
 
 ## Next steps (in order)
@@ -75,6 +75,17 @@ adb pair <ip>:<pair-port>   &&   adb connect <ip>:<connect-port>
 Working rules: security at every step (`docs/SECURITY.md`); no permission before its feature; all money logic in `shared/` (never in UI code); amounts are integer paise; templates are JSON data, regenerate the Kotlin copy with `tools/gen_bundled_templates.py` after edits.
 
 ## Log (newest first)
+
+### 30 Dec 2026 (iOS build fix: stale Kotlin framework)
+- `DetailView.swift` failed with "UiCategory has no member label": the Kotlin field had been renamed `short` → `label`, but Xcode's indexer was still reading the old `KuberLekhCore.framework` in `shared/build/bin/iosArm64/debugFramework`. Rebuilt it with `./gradlew :shared:linkDebugFrameworkIosArm64` (JDK 21); the app builds again. No Swift change. If this shows up again after editing `core/app/`, a normal Xcode build (whose pre-build script runs that Gradle task) or that command clears it.
+
+### 29 Dec 2026 (iPhone app: real screens, batch 1 of 3)
+- Spike 1 passed on the test iPhone: SQLCipher 4.x encrypted database, data kept after reopen and restart, the shared engine parses a bank SMS. Build fixes: Xcode script uses Gradle's link task + plain framework search paths (Xcode must be closed while running `xcodegen`), and picks JDK 21 (Android Studio now bundles Java 25, which Gradle 8.14 can't run on).
+- New shared display layer `core/app/` (`UiCore`, `UiModels`, `UiFormat`): rows, Home, Activity + To review (cards, grouped cards, reasons), search and filters, Add, transaction page, categories, messages with Undo. Same words as Android AppState; plain strings/numbers for Swift. `UiCoreTest` (6); 184 tests pass. `IosCore` exposes it as `ui`.
+- SwiftUI (native look, KuberLekh colours): tab bar Home · Activity · + · Split · Insights, Home (total, vs last month, daily bars, review banner, spent-with-no-SMS, refunds on the way, backup nudge, top categories, recent), Activity (search + month/category/paid-with/not-a-spend filters, review cards, money-received and no-name groups, older items, by day), Add (keypad, Spent/Received, Cash/UPI/Card, Today/Yesterday/date, category chips, "say or type it" box using keyboard dictation, so no mic permission), transaction page (rename for all payments, category, note, amount/date for own entries, Not a spend / Not a refund / Count as a spend, delete with Undo), new category sheet, one-time tips. Spike buttons moved to Settings → Developer tools. Insights is a placeholder until batch 2.
+- Build fixes after the first Xcode build: `UiCategory.short` → `label` (`short` is a C keyword, Swift saw `short_`); big SwiftUI bodies split so the compiler can type-check them; `project.yml` keeps the signing team and iPad orientations; `AppModel` is `@unchecked Sendable` (engine confined to its queue). Batch 1 builds and runs.
+- **Batch 2 (30 Dec): Insights** on iPhone, same numbers and words as Android: month switcher, summary with change chip, 6-month trend (tap a month), spending pace (Swift Charts, this vs last month, month-end guide), day by day (tap a day for its entries), where it went (donut + groups → categories → entries), biggest spends, top payees, how you paid, money in. Shared `UiCore.insights()` (`UiInsights`); 185 tests pass.
+- Next: batch 3 Settings (backup, Face ID, reminder, names), welcome pages, "Log bank message" Shortcuts action + setup. Branch `ios/ui`.
 
 ### 27 Dec 2026 (test builds for friends: Firebase App Distribution)
 - No Firebase code in the app (no SDK, no `google-services.json`, still no INTERNET permission): the Mac uploads the APK with the Firebase CLI. `tools/distribute.sh "notes"` runs core tests, builds a signed shrunk release APK, sends it to the `friends` group.
