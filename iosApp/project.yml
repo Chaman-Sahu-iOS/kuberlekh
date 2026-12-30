@@ -21,18 +21,40 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.chamansahu.kuberlekh
+        # Your Apple ID's team (Xcode → Signing & Capabilities), so regenerating keeps signing.
+        DEVELOPMENT_TEAM: 7AU6NGM9Z2
+        CODE_SIGN_STYLE: Automatic
         MARKETING_VERSION: "0.1.0"
         CURRENT_PROJECT_VERSION: "1"
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: KuberLekh
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_NSFaceIDUsageDescription: "Face ID keeps your spending private when app lock is on."
+        # Portrait on iPhone; iPad must allow every orientation (or be full screen).
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
         SWIFT_VERSION: "5.0"
         ENABLE_USER_SCRIPT_SANDBOXING: NO
-        FRAMEWORK_SEARCH_PATHS: ["$(inherited)", "$(SRCROOT)/../shared/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)"]
+        # The Kotlin core's static framework, as Gradle's link task leaves it (device or simulator, debug or release).
+        "FRAMEWORK_SEARCH_PATHS[sdk=iphoneos*]": ["$(inherited)", "$(SRCROOT)/../shared/build/bin/iosArm64/$(CONFIGURATION:lower)Framework"]
+        "FRAMEWORK_SEARCH_PATHS[sdk=iphonesimulator*]": ["$(inherited)", "$(SRCROOT)/../shared/build/bin/iosSimulatorArm64/$(CONFIGURATION:lower)Framework"]
         OTHER_LDFLAGS: ["$(inherited)", "-framework", "KuberLekhCore"]
     preBuildScripts:
       - name: Build Kotlin core (KuberLekhCore)
         basedOnDependencyAnalysis: false
         script: |
+          set -e
           cd "$SRCROOT/.."
-          ./gradlew :shared:embedAndSignAppleFrameworkForXcode
+          # Xcode runs this without your shell's settings, so find a Java for Gradle ourselves:
+          # Prefer JDK 21 (Gradle 8.14 can't run on Java 25, which newer Android Studio bundles).
+          if [ -z "$JAVA_HOME" ] || [ ! -x "$JAVA_HOME/bin/java" ]; then
+            for j in "$(/usr/libexec/java_home -v 21 2>/dev/null || true)" "$(/usr/libexec/java_home -v 17 2>/dev/null || true)" "/Applications/Android Studio.app/Contents/jbr/Contents/Home"; do
+              if [ -n "$j" ] && [ -x "$j/bin/java" ]; then export JAVA_HOME="$j"; break; fi
+            done
+          fi
+          if [ -z "$JAVA_HOME" ]; then echo "error: No Java found for Gradle. Install a JDK 21 (e.g. brew install --cask temurin@21)."; exit 1; fi
+          echo "Using JAVA_HOME=$JAVA_HOME"
+          # Build exactly the framework this build needs. It's static, so nothing to embed or sign.
+          case "$SDK_NAME" in iphonesimulator*) T=IosSimulatorArm64 ;; *) T=IosArm64 ;; esac
+          case "$CONFIGURATION" in Release*) B=Release ;; *) B=Debug ;; esac
+          ./gradlew ":shared:link${B}Framework${T}"

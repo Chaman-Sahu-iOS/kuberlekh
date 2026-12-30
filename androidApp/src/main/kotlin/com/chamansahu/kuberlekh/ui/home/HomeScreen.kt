@@ -58,6 +58,7 @@ fun HomeScreen(
     val refunds = remember(version) { state.refundsOnTheWay() }
     val gaps = remember(version) { state.balanceGaps() }
     val showTip = remember(version) { state.tipVisible(Tour.Tip.HOME) }
+    val openFailedAt = remember(version) { state.openFailureAt() }
     val suggestReminder = remember(version) { !state.smsAllowed() && !state.reminderOn() && !state.reminderSuggestionDismissed() }
 
     LazyColumn(
@@ -71,6 +72,25 @@ fun HomeScreen(
     ) {
         item { Header(s, onOpenInsights, onOpenSettings) }
         item { DailyBars(s) }
+        // The saved data couldn't be opened, so the app started empty; the old file was kept aside.
+        if (openFailedAt > 0) item {
+            SectionCard(container = MaterialTheme.colorScheme.errorContainer) {
+                Text("Your saved spends couldn't be opened", style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onErrorContainer)
+                Text(
+                    (if (state.openFailureKept()) "The app started empty so it keeps working. Your old data file is kept on this phone, not deleted. " else "The app started empty so it keeps working. ") +
+                        "Please don't clear the app's data or uninstall it. To get your spends back: Settings → Restore from backup, " +
+                        "then Settings → Bank SMS → Import last 6 months.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer,
+                )
+                Text("Since ${dayOf(openFailedAt)} · ${state.openFailureCause()}", style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onErrorContainer)
+                Row {
+                    TextButton(onClick = onOpenSettings) { Text("Open Settings") }
+                    TextButton(onClick = { state.dismissOpenFailure() }) { Text("Dismiss") }
+                }
+            }
+        }
         if (showTip) item { TipCard(Tour.Tip.HOME) { state.dismissTip(Tour.Tip.HOME) } }
         if (s.toReviewCount > 0) item { ReviewBanner(s.toReviewCount, onOpenReview) }
         // The balance in a bank SMS fell by more than the recorded spends: money left with no message.

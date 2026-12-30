@@ -41,9 +41,63 @@ class SecureSettings(context: Context) {
         return fresh
     }
 
-    /** Forgets the database key (used only when starting a fresh database). */
-    fun resetDatabaseKey() {
-        prefs.edit().remove(KEY_DB).commit()
+    /**
+     * Keeps the current (wrapped) database key under a dated name and clears it, so a new empty
+     * database gets a new key while the kept file stays openable if the problem was temporary.
+     */
+    fun keepDatabaseKey(stamp: Long) {
+        val old = prefs.getString(KEY_DB, null)
+        prefs.edit().apply { if (old != null) putString(keptName(stamp), old) }.remove(KEY_DB).commit()
+    }
+
+    /** The key of a database kept aside at [stamp], or null if there is none or it can't be unwrapped. */
+    fun keptDatabaseKey(stamp: Long): ByteArray? =
+        decrypt(prefs.getString(keptName(stamp), null))?.let { Base64.decode(it, Base64.NO_WRAP) }
+
+    /** The kept database is back in place: its key becomes the current one. */
+    fun restoreKeptDatabaseKey(stamp: Long) {
+        val kept = prefs.getString(keptName(stamp), null) ?: return
+        prefs.edit().putString(KEY_DB, kept).remove(keptName(stamp)).commit()
+    }
+
+    private fun keptName(stamp: Long) = "${KEY_DB}_kept_$stamp"
+
+    /** The last time saved data couldn't be opened (0 = never or dismissed), for the Home card. */
+    fun openFailureAt(): Long = prefs.getLong(KEY_OPEN_FAIL_AT, 0L)
+    fun openFailureCause(): String = prefs.getString(KEY_OPEN_FAIL_CAUSE, "") ?: ""
+    fun openFailureKept(): Boolean = prefs.getBoolean(KEY_OPEN_FAIL_KEPT, false)
+
+    fun recordOpenFailure(stamp: Long, cause: String, kept: Boolean) {
+        prefs.edit().putLong(KEY_OPEN_FAIL_AT, stamp).putString(KEY_OPEN_FAIL_CAUSE, cause).putBoolean(KEY_OPEN_FAIL_KEPT, kept).commit()
+    }
+
+    fun dismissOpenFailure() { prefs.edit().remove(KEY_OPEN_FAIL_AT).commit() }
+
+    // ---- automatic backup ----
+    // The backup password is kept here, encrypted by the Keystore key, so backups can run by themselves.
+    // The folder is a document-tree URI the user picked (e.g. Google Drive or Downloads).
+
+    fun autoBackupPassword(): CharArray? = decrypt(prefs.getString(KEY_AUTO_PW, null))?.toCharArray()
+    fun autoBackupFolder(): String? = prefs.getString(KEY_AUTO_FOLDER, null)
+    fun autoBackupLastAt(): Long = prefs.getLong(KEY_AUTO_LAST, 0L)
+    fun autoBackupLastCount(): Int = prefs.getInt(KEY_AUTO_COUNT, 0)
+    fun autoBackupProblem(): String? = prefs.getString(KEY_AUTO_PROBLEM, null)
+
+    fun setAutoBackup(folder: String, password: CharArray) {
+        prefs.edit().putString(KEY_AUTO_FOLDER, folder).putString(KEY_AUTO_PW, encrypt(String(password)))
+            .remove(KEY_AUTO_PROBLEM).commit()
+    }
+
+    fun clearAutoBackup() {
+        prefs.edit().remove(KEY_AUTO_FOLDER).remove(KEY_AUTO_PW).remove(KEY_AUTO_PROBLEM).commit()
+    }
+
+    fun markAutoBackup(at: Long, count: Int) {
+        prefs.edit().putLong(KEY_AUTO_LAST, at).putInt(KEY_AUTO_COUNT, count).remove(KEY_AUTO_PROBLEM).commit()
+    }
+
+    fun setAutoBackupProblem(text: String?) {
+        prefs.edit().apply { if (text == null) remove(KEY_AUTO_PROBLEM) else putString(KEY_AUTO_PROBLEM, text) }.commit()
     }
 
     private fun encrypt(plain: String): String {
@@ -66,7 +120,13 @@ class SecureSettings(context: Context) {
 
     private fun key(): SecretKey {
         val ks = KeyStore.getInstance(KEYSTORE).apply { load(null) }
-        (ks.getEntry(KEY_ALIAS, null) as? KeyStore.SecretKeyEntry)?.let { return it.secretKey }
+        // SAFETY: only create the key when it truly doesn't exist. If it exists but can't be read right
+        // now, fail (the database is then kept aside, not lost) instead of replacing it, which would make
+        // every value it protects unreadable for good.
+        if (ks.containsAlias(KEY_ALIAS)) {
+            return (ks.getEntry(KEY_ALIAS, null) as? KeyStore.SecretKeyEntry)?.secretKey
+                ?: error("Keystore key exists but can't be read now")
+        }
         val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE)
         gen.init(
             KeyGenParameterSpec.Builder(KEY_ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
@@ -82,6 +142,14 @@ class SecureSettings(context: Context) {
         const val PREFS = "kuberlekh_secure_settings"
         const val KEY_OWNER_NAMES = "owner_names"
         const val KEY_DB = "db_key"
+        const val KEY_OPEN_FAIL_AT = "open_fail_at"
+        const val KEY_OPEN_FAIL_CAUSE = "open_fail_cause"
+        const val KEY_OPEN_FAIL_KEPT = "open_fail_kept"
+        const val KEY_AUTO_PW = "auto_backup_pw"
+        const val KEY_AUTO_FOLDER = "auto_backup_folder"
+        const val KEY_AUTO_LAST = "auto_backup_last"
+        const val KEY_AUTO_COUNT = "auto_backup_count"
+        const val KEY_AUTO_PROBLEM = "auto_backup_problem"
         const val KEYSTORE = "AndroidKeyStore"
         const val KEY_ALIAS = "kuberlekh_settings_v1"
         const val TRANSFORMATION = "AES/GCM/NoPadding"
