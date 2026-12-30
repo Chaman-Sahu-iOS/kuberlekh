@@ -37,6 +37,7 @@ class MainActivity : FragmentActivity() {
         // Engine + encrypted database live in the Application, shared with the SMS receiver.
         val debuggable = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
         state = AppState(applicationContext, engineHost, offsetMinutes, debuggable)
+        if (savedInstanceState == null) state.log(com.chamansahu.kuberlekh.core.log.Feature.APP, "start")
         locked = AppLock.shouldLock(this)
         onboarded = Onboarding.isDone(this)
         state.openFromReminder = intent?.getStringExtra(com.chamansahu.kuberlekh.reminder.Reminders.EXTRA_OPEN)
@@ -62,6 +63,8 @@ class MainActivity : FragmentActivity() {
         super.onStart()
         // Merchant payments whose bank SMS never came become review drafts (also when no new SMS arrives).
         Thread { engineHost.write { it.releaseExpiredMerchantPayments(System.currentTimeMillis()) } }.start()
+        // Daily automatic backup (if turned on), so a lost phone or app never means lost spends.
+        state.autoBackupIfDue()
         if (AppLock.shouldLock(this)) locked = true
         if (locked) askToUnlock()
     }

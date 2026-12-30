@@ -191,4 +191,30 @@ class UiCoreTest {
         ui.deleteAllData()
         assertEquals(0, ui.count())
     }
+    @Test fun bankSmsFromShortcuts() {
+        val e = ExpenseEngine()
+        val ui = UiCore(e, ist)
+        val text = "Dear UPI user A/C X1234 debited by 240.0 on date 21Nov26 trf to UDUPI CAFE Refno 732100000099 If not u? call 1800000000. -SBI"
+        assertEquals("added", ui.logBankMessage("ios-1", "AD-SBIUPI", text, TestData.T0))
+        // The same SMS again (a second automation fired): the matcher joins it.
+        assertEquals("matched", ui.logBankMessage("ios-2", "AD-SBIUPI", text, TestData.T0 + 1000))
+        assertEquals(1, ui.count())
+        assertEquals("skipped", ui.logBankMessage("ios-3", "AD-HDFCBK", TestData.OTP, TestData.T0))
+        assertEquals("skipped", ui.logBankMessage("ios-4", "+919800000000", "Rs 500 lena hai kal", TestData.T0))
+        assertEquals(1, ui.count())
+    }
+    @Test fun statementImportFromIphone() {
+        val e = ExpenseEngine()
+        val ui = UiCore(e, ist)
+        val csv = "\uFEFFDate,Narration,Chq./Ref.No.,Value Dt,Withdrawal Amt.,Deposit Amt.,Closing Balance\n" +
+            "24/12/26,UPI-UDUPI CAFE-udupi@okicici-UTIB0000123-412345678901-UPI,412345678901,24/12/26,240.00,,\"9,760.00\"\n" +
+            "25/12/26,UPI/DR/412345678902/SHARMA KIRANA/SBIN/sharma@ybl/Payment,412345678902,25/12/26,120.00,,\"9,640.00\"\n"
+        val first = ui.importStatementCsv(csv, "1234|SBI")
+        assertTrue(first.startsWith("2 lines read · 0 already in the app · 2 added to review"), first)
+        val again = ui.importStatementCsv(csv, "1234|SBI")
+        assertTrue(again.contains("0 added to review") && again.contains("imported before"), again)
+        assertEquals(2, ui.count())
+        assertEquals("No header row with a date and amount columns was found.", ui.importStatementRows(listOf(listOf("hello")), ""))
+        assertEquals("SBI ··1234", ui.knownAccounts().first().label)
+    }
 }

@@ -25,6 +25,7 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
+        manifestPlaceholders["appLabel"] = "KuberLekh"
     }
 
     signingConfigs {
@@ -37,6 +38,13 @@ android {
     }
 
     buildTypes {
+        // SAFETY: test builds install as a separate app ("KuberLekh Dev", id ….debug), so installing a
+        // test build never forces you to uninstall (and lose the data of) the app you use every day.
+        debug {
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
+            manifestPlaceholders["appLabel"] = "KuberLekh Dev"
+        }
         release {
             signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = true

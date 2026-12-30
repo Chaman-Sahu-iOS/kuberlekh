@@ -26,7 +26,13 @@ struct RootView: View {
         .tint(Theme.accent)
         // SECURITY: hide amounts in the app switcher snapshot.
         .blur(radius: scenePhase == .active ? 0 : 24)
-        .onChange(of: scenePhase) { _, phase in lock.scene(phase) }
+        .onChange(of: scenePhase) { _, phase in
+            lock.scene(phase)
+            if phase == .active { model.retryOpenIfNeeded() }
+        }
+        // Which screens are used (analytics, on this phone only).
+        .onChange(of: model.tab) { _, t in model.log("screen", "\(t)") }
+        .onChange(of: model.showSettings) { _, open in if open { model.log("screen", "settings") } }
         // The daily reminder was tapped: open Add.
         .onReceive(NotificationCenter.default.publisher(for: Reminders.openAdd)) { _ in
             model.showSettings = false

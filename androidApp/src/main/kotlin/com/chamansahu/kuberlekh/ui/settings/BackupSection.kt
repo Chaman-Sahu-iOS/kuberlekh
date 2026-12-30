@@ -5,12 +5,14 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -18,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -55,6 +58,17 @@ fun BackupSection(state: AppState) {
     val openBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         restoreUri = uri
     }
+    // Automatic backup: password first, then the folder.
+    var askAutoPassword by remember { mutableStateOf(false) }
+    var autoPassword by remember { mutableStateOf<CharArray?>(null) }
+    val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        val pw = autoPassword
+        autoPassword = null
+        if (uri != null && pw != null) state.setUpAutoBackup(uri, pw) else pw?.fill(' ')
+    }
+    val autoOn = remember(state.version) { state.autoBackupOn() }
+    val autoLast = remember(state.version) { state.autoBackupLastAt() }
+    val autoProblem = remember(state.version) { state.autoBackupProblem() }
 
     SectionCard {
         Text("Backup & export", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
@@ -75,6 +89,21 @@ fun BackupSection(state: AppState) {
                 Text("Export spreadsheet (CSV)")
             }
         }
+        // Daily automatic backup to a folder: the safety net for a lost phone, an uninstall or a bug.
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Automatic daily backup", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                Text(
+                    if (autoOn) "On · " + (if (autoLast > 0) "last ${com.chamansahu.kuberlekh.ui.dayOf(autoLast)}" else "first backup running")
+                    else "Recommended. Saves a locked backup to a folder you pick (Google Drive, Downloads…) once a day, when you open the app.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(checked = autoOn, onCheckedChange = { on -> if (on) askAutoPassword = true else state.turnOffAutoBackup() }, enabled = busy == null)
+        }
+        autoProblem?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error) }
+        if (autoOn) TextButton(onClick = { state.backupNow(force = true) }, enabled = busy == null) { Text("Back up now") }
         val last = remember(state.version, busy) { state.lastBackupAt() }
         Text(
             if (last == null) "Last backup: never" else "Last backup: ${com.chamansahu.kuberlekh.ui.dayOf(last)}",
@@ -112,6 +141,22 @@ fun BackupSection(state: AppState) {
                 askBackupPassword = false
                 backupPassword = pw
                 backupFile.launch("KuberLekh-$today.klbackup")
+            },
+        )
+    }
+
+    if (askAutoPassword) {
+        BackupPasswordDialog(
+            confirmTwice = true,
+            title = "Password for automatic backups",
+            explain = "You'll need it to restore on a new phone. It's kept on this phone, locked by its secure hardware, " +
+                "so backups can run by themselves. Next, pick the folder (a Google Drive folder keeps a copy off the phone).",
+            action = "Choose folder",
+            onDismiss = { askAutoPassword = false },
+            onPassword = { pw ->
+                askAutoPassword = false
+                autoPassword = pw
+                pickFolder.launch(null)
             },
         )
     }

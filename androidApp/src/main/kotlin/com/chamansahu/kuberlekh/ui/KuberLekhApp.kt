@@ -48,14 +48,20 @@ enum class Tab { HOME, ACTIVITY, ADD, SPLIT, INSIGHTS }
 fun KuberLekhApp(state: AppState) {
     var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
+    var showAnalytics by rememberSaveable { mutableStateOf(false) }
     var openTxnId by rememberSaveable { mutableStateOf<String?>(null) }
     val tabStates = rememberSaveableStateHolder()
     // Tapping the daily reminder opens the Add screen.
     LaunchedEffect(state.openFromReminder) {
         if (state.openFromReminder == com.chamansahu.kuberlekh.reminder.Reminders.OPEN_ADD) {
-            showSettings = false; openTxnId = null; tab = Tab.ADD
+            showSettings = false; showAnalytics = false; openTxnId = null; tab = Tab.ADD
         }
         state.openFromReminder = null
+    }
+    // Which screens are used (analytics, on this phone only).
+    LaunchedEffect(tab, showSettings, showAnalytics) {
+        state.log(com.chamansahu.kuberlekh.core.log.Feature.SCREEN,
+            when { showAnalytics -> "analytics"; showSettings -> "settings"; else -> tab.name.lowercase() })
     }
     val version = state.version
     val reviewCount = remember(version) { state.toReview().size }
@@ -89,12 +95,12 @@ fun KuberLekhApp(state: AppState) {
         bottomBar = {
             NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                 NavigationBarItem(
-                    selected = tab == Tab.HOME, onClick = { showSettings = false; openTxnId = null; tab = Tab.HOME },
+                    selected = tab == Tab.HOME, onClick = { showSettings = false; showAnalytics = false; openTxnId = null; tab = Tab.HOME },
                     icon = { Icon(painterResource(R.drawable.ic_home), contentDescription = null) },
                     label = { Text("Home") },
                 )
                 NavigationBarItem(
-                    selected = tab == Tab.ACTIVITY, onClick = { showSettings = false; openTxnId = null; tab = Tab.ACTIVITY },
+                    selected = tab == Tab.ACTIVITY, onClick = { showSettings = false; showAnalytics = false; openTxnId = null; tab = Tab.ACTIVITY },
                     icon = {
                         BadgedBox(badge = { if (reviewCount > 0) Badge { Text("$reviewCount") } }) {
                             Icon(painterResource(R.drawable.ic_activity), contentDescription = null)
@@ -103,7 +109,7 @@ fun KuberLekhApp(state: AppState) {
                     label = { Text("Activity") },
                 )
                 NavigationBarItem(
-                    selected = tab == Tab.ADD, onClick = { showSettings = false; openTxnId = null; tab = Tab.ADD },
+                    selected = tab == Tab.ADD, onClick = { showSettings = false; showAnalytics = false; openTxnId = null; tab = Tab.ADD },
                     icon = {
                         Box(
                             Modifier.size(44.dp).background(MaterialTheme.colorScheme.secondary, RoundedCornerShape(14.dp)),
@@ -117,12 +123,12 @@ fun KuberLekhApp(state: AppState) {
                     modifier = Modifier,
                 )
                 NavigationBarItem(
-                    selected = tab == Tab.SPLIT, onClick = { showSettings = false; openTxnId = null; tab = Tab.SPLIT },
+                    selected = tab == Tab.SPLIT, onClick = { showSettings = false; showAnalytics = false; openTxnId = null; tab = Tab.SPLIT },
                     icon = { Icon(painterResource(R.drawable.ic_split), contentDescription = null) },
                     label = { Text("Split") },
                 )
                 NavigationBarItem(
-                    selected = tab == Tab.INSIGHTS, onClick = { showSettings = false; openTxnId = null; tab = Tab.INSIGHTS },
+                    selected = tab == Tab.INSIGHTS, onClick = { showSettings = false; showAnalytics = false; openTxnId = null; tab = Tab.INSIGHTS },
                     icon = { Icon(painterResource(R.drawable.ic_insights), contentDescription = null) },
                     label = { Text("Insights") },
                 )
@@ -135,8 +141,12 @@ fun KuberLekhApp(state: AppState) {
             TransactionDetailScreen(state, id, padding, onClose = { openTxnId = null })
             return@Scaffold
         }
+        if (showAnalytics) {
+            com.chamansahu.kuberlekh.ui.settings.AnalyticsScreen(state, padding, onBack = { showAnalytics = false })
+            return@Scaffold
+        }
         if (showSettings) {
-            SettingsScreen(state, padding, onBack = { showSettings = false })
+            SettingsScreen(state, padding, onBack = { showSettings = false }, onOpenAnalytics = { showAnalytics = true })
             return@Scaffold
         }
         tabStates.SaveableStateProvider(tab.name) { when (tab) {

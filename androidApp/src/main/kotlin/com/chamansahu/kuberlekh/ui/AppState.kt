@@ -29,6 +29,12 @@ import com.chamansahu.kuberlekh.core.mode.CaptureModeResolver
 import com.chamansahu.kuberlekh.core.model.Money
 import com.chamansahu.kuberlekh.core.model.PaymentMode
 import com.chamansahu.kuberlekh.core.model.Transaction
+import com.chamansahu.kuberlekh.core.log.Feature
+import com.chamansahu.kuberlekh.core.log.LogLevel
+import com.chamansahu.kuberlekh.core.log.LogReport
+import com.chamansahu.kuberlekh.core.log.UiHealthLine
+import com.chamansahu.kuberlekh.core.log.UiLogRow
+import com.chamansahu.kuberlekh.core.log.UiUsageGroup
 import kotlin.concurrent.thread
 
 /**
@@ -51,7 +57,10 @@ class AppState(
     // ---- reminders ----
     fun reminderOn(): Boolean = com.chamansahu.kuberlekh.reminder.Reminders.isOn(context)
     fun reminderTime(): Pair<Int, Int> = com.chamansahu.kuberlekh.reminder.Reminders.run { hour(context) to minute(context) }
-    fun setReminder(on: Boolean, hour: Int, minute: Int) = com.chamansahu.kuberlekh.reminder.Reminders.set(context, on, hour, minute)
+    fun setReminder(on: Boolean, hour: Int, minute: Int) {
+        com.chamansahu.kuberlekh.reminder.Reminders.set(context, on, hour, minute)
+        log(Feature.SETTINGS, if (on) "reminder_on" else "reminder_off")
+    }
     fun reminderSuggestionDismissed(): Boolean = com.chamansahu.kuberlekh.reminder.Reminders.suggestionDismissed(context)
     // App tour (welcome pages + one-time tips). Only "seen" flags are stored.
     fun welcomeSeen(): Boolean = com.chamansahu.kuberlekh.ui.tour.Tour.welcomeSeen(context)
@@ -59,6 +68,12 @@ class AppState(
     fun tipVisible(tip: com.chamansahu.kuberlekh.ui.tour.Tour.Tip): Boolean = !com.chamansahu.kuberlekh.ui.tour.Tour.tipSeen(context, tip.name)
     fun dismissTip(tip: com.chamansahu.kuberlekh.ui.tour.Tour.Tip) { com.chamansahu.kuberlekh.ui.tour.Tour.setTipSeen(context, tip.name); version++ }
     fun replayTour() { com.chamansahu.kuberlekh.ui.tour.Tour.reset(context); version++ }
+
+    /** Saved data couldn't be opened and was kept aside (0 = never): Home explains what to do. */
+    fun openFailureAt(): Long = host.settings.openFailureAt()
+    fun openFailureCause(): String = host.settings.openFailureCause()
+    fun openFailureKept(): Boolean = host.settings.openFailureKept()
+    fun dismissOpenFailure() { host.settings.dismissOpenFailure(); version++ }
 
     fun dismissReminderSuggestion() { com.chamansahu.kuberlekh.reminder.Reminders.dismissSuggestion(context); version++ }
     fun canNotify(): Boolean = com.chamansahu.kuberlekh.reminder.Reminders.canNotify(context)
@@ -269,6 +284,7 @@ class AppState(
     fun saveOwnerNames(names: List<String>): Int {
         val clean = SelfTransferDetector.cleanNames(names)
         host.settings.setOwnerNames(clean)
+        log(Feature.SETTINGS, "names_saved", "count=${clean.size}")
         return host.write { it.setOwnerNames(clean) }
     }
 
@@ -278,15 +294,17 @@ class AppState(
     var backupBusy by mutableStateOf<String?>(null)
         private set
 
-    private fun backgroundJob(busy: String, job: () -> String) {
+    private fun backgroundJob(busy: String, step: String = "", job: () -> String) {
         if (backupBusy != null) return
         backupBusy = busy
         thread(name = "kuberlekh-backup") {
             val message = try {
                 job()
             } catch (e: BackupException) {
+                log(Feature.BACKUP, "failed", "step=$step reason=${e.reason.name}", LogLevel.WARN)
                 e.message ?: "Something went wrong."
             } catch (e: Exception) {
+                log(Feature.BACKUP, "failed", "step=$step error=${e.javaClass.simpleName}", LogLevel.WARN)
                 // No file contents or paths in the message: just what to do next.
                 "Couldn't finish. Check the file or storage location and try again."
             }
@@ -295,21 +313,23 @@ class AppState(
     }
 
     /** Spending as a spreadsheet (not encrypted; Settings warns first). */
-    fun exportCsv(uri: Uri) = backgroundJob("Exporting…") {
+    fun exportCsv(uri: Uri) = backgroundJob("Exporting…", "csv") {
         val csv = host.read { CsvExport.transactions(it.transactions(), offsetMinutes) }
         val out = context.contentResolver.openOutputStream(uri, "wt") ?: error("no stream")
         out.use { it.write(csv.encodeToByteArray()) }
+        log(Feature.BACKUP, "csv")
         "Spreadsheet saved."
     }
 
     /** Password-protected backup of everything (transactions, learned payees, your categories, names). */
-    fun saveBackup(uri: Uri, password: CharArray) = backgroundJob("Saving backup…") {
+    fun saveBackup(uri: Uri, password: CharArray) = backgroundJob("Saving backup…", "save") {
         try {
             val json = host.read { it.backupData(host.settings.ownerNames(), now()) }.let(BackupJson::encode)
             val bytes = BackupFile.seal(json, password, AndroidBackupCrypto)
             val out = context.contentResolver.openOutputStream(uri, "wt") ?: error("no stream")
             out.use { it.write(bytes) }
             com.chamansahu.kuberlekh.reminder.Reminders.markBackedUp(context)
+            log(Feature.BACKUP, "saved")
             "Backup saved. Keep the password safe: it can't be recovered."
         } finally {
             password.fill(' ')
@@ -317,7 +337,7 @@ class AppState(
     }
 
     /** Replaces everything on this phone with the backup. Settings asks the user to confirm first. */
-    fun restoreBackup(uri: Uri, password: CharArray) = backgroundJob("Restoring…") {
+    fun restoreBackup(uri: Uri, password: CharArray) = backgroundJob("Restoring…", "restore") {
         try {
             val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
                 val buf = java.io.ByteArrayOutputStream()
@@ -338,6 +358,95 @@ class AppState(
             "Restored $n transactions."
         } finally {
             password.fill(' ')
+        }
+    }
+
+    // ---- analytics and logs (on this phone only, no personal data) ----
+
+    /** Off the main thread, so recording an event never waits for a long import holding the engine. */
+    private val logExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
+
+    fun log(feature: String, name: String, detail: String = "", level: LogLevel = LogLevel.INFO) {
+        logExecutor.execute { host.log(level, feature, name, detail) }
+    }
+
+    fun analyticsUsage(period: String): List<UiUsageGroup> =
+        host.readLog { LogReport.usage(it, LogReport.since(period, now(), offsetMinutes)) }
+
+    fun analyticsHealth(period: String): List<UiHealthLine> =
+        host.readLog { LogReport.health(it, LogReport.since(period, now(), offsetMinutes)) }
+
+    fun logRows(features: List<String>, levels: List<String>, period: String, text: String): List<UiLogRow> =
+        host.readLog { LogReport.rows(it, features, levels, LogReport.since(period, now(), offsetMinutes), text, offsetMinutes) }
+
+    fun logExport(): String = host.readLog { LogReport.export(it, offsetMinutes) }
+
+    fun clearLog() {
+        host.readLog { it.clear() }
+        notice = "Log cleared."
+        version++
+    }
+
+    // ---- automatic backup ----
+
+    fun autoBackupOn(): Boolean = com.chamansahu.kuberlekh.backup.AutoBackup.isOn(host)
+    fun autoBackupLastAt(): Long = host.settings.autoBackupLastAt()
+    fun autoBackupProblem(): String? = host.settings.autoBackupProblem()
+
+    /** Turns on the daily backup to [folder] (a folder the user picked), then backs up right away. */
+    fun setUpAutoBackup(folder: Uri, password: CharArray) {
+        try {
+            context.contentResolver.takePersistableUriPermission(
+                folder, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+            )
+            host.settings.setAutoBackup(folder.toString(), password)
+            log(Feature.SETTINGS, "auto_backup_on")
+        } finally {
+            password.fill(' ')
+        }
+        backupNow(force = true)
+    }
+
+    private fun logAutoBackup(problem: String?) {
+        if (problem == null) log(Feature.BACKUP, "auto")
+        else log(Feature.BACKUP, "auto_paused", when {
+            "fewer" in problem || "far fewer" in problem || "entries but" in problem -> "why=fewer_entries"
+            "couldn't be opened" in problem -> "why=data_not_open"
+            "folder" in problem -> "why=folder"
+            else -> "why=error"
+        }, LogLevel.WARN)
+    }
+
+    fun turnOffAutoBackup() {
+        log(Feature.SETTINGS, "auto_backup_off")
+        host.settings.autoBackupFolder()?.let { f ->
+            runCatching {
+                context.contentResolver.releasePersistableUriPermission(
+                    Uri.parse(f), android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                )
+            }
+        }
+        host.settings.clearAutoBackup()
+        version++
+    }
+
+    /** "Back up now" in Settings (also right after turning it on). */
+    fun backupNow(force: Boolean) = backgroundJob("Backing up…", "auto") {
+        val problem = com.chamansahu.kuberlekh.backup.AutoBackup.run(context, host, now(), force)
+        host.settings.setAutoBackupProblem(problem)
+        logAutoBackup(problem)
+        main.post { version++ }
+        problem ?: "Backed up to your folder."
+    }
+
+    /** Called when the app comes to the front: backs up quietly if a day has passed. */
+    fun autoBackupIfDue() {
+        if (!com.chamansahu.kuberlekh.backup.AutoBackup.due(host, now())) return
+        thread(name = "kuberlekh-auto-backup") {
+            val problem = com.chamansahu.kuberlekh.backup.AutoBackup.run(context, host, now(), force = false)
+            host.settings.setAutoBackupProblem(problem)
+            logAutoBackup(problem)
+            main.post { version++ }
         }
     }
 
@@ -376,7 +485,11 @@ class AppState(
 
     // Bank alert emails, read from Gmail/Outlook notifications (bank senders only). Off by default.
     fun bankEmailOn(): Boolean = com.chamansahu.kuberlekh.capture.BankEmailAlerts.isOn(context)
-    fun setBankEmail(on: Boolean) { com.chamansahu.kuberlekh.capture.BankEmailAlerts.set(context, on); version++ }
+    fun setBankEmail(on: Boolean) {
+        com.chamansahu.kuberlekh.capture.BankEmailAlerts.set(context, on)
+        log(Feature.SETTINGS, "bank_email", if (on) "on" else "off")
+        version++
+    }
 
     // Spends with no SMS, found from the balance in the bank messages that still come.
     fun balanceGaps(): List<com.chamansahu.kuberlekh.core.match.BalanceGap> = host.read { it.balanceGaps() }
@@ -439,6 +552,7 @@ class AppState(
             val r = runCatching {
                 SmsCapture.importInbox(context, host) { n -> main.post { smsStatus = "Reading bank SMS… $n" } }
             }
+            r.getOrNull()?.let { log(Feature.CAPTURE, "import", "read=${it.read} saved=${it.saved}") }
             main.post {
                 smsStatus = r.fold(
                     onSuccess = { if (it.read == 0) "Up to date" else "Read ${it.read} bank messages · ${it.saved} transactions added or updated" },

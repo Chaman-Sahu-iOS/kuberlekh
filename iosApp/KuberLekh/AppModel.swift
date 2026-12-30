@@ -35,6 +35,11 @@ final class AppModel: ObservableObject, @unchecked Sendable {
     @Published private(set) var modeOptions: [UiOption] = []
     @Published private(set) var monthOptions: [UiOption] = []
     @Published private(set) var customCategories: [UiCategory] = []
+    @Published private(set) var knownAccounts: [UiOption] = []
+    /// Bank SMS handed over by the Shortcuts automation (counts and time only, never content).
+    @Published private(set) var smsReceived = SmsLog.received
+    @Published private(set) var smsAdded = SmsLog.added
+    @Published private(set) var smsLastAt = SmsLog.lastAt
 
     // Bottom message ("Deleted · Undo")
     @Published private(set) var notice: UiNotice?
@@ -42,6 +47,10 @@ final class AppModel: ObservableObject, @unchecked Sendable {
 
     @Published var tab: AppTab = .home
     @Published var showSettings = false
+
+    /// One model for the whole app process: the screens and the "Log bank message" action (which can
+    /// run in the background without the screens) share the same engine and queue.
+    static let shared = AppModel()
 
     private let queue = DispatchQueue(label: "com.chamansahu.kuberlekh.engine")
     private var core: IosCore?
@@ -105,6 +114,7 @@ final class AppModel: ObservableObject, @unchecked Sendable {
             let clean = ui.cleanNames(names: names)
             SecureStore.setOwnerNames(clean)
             _ = ui.setOwnerNames(names: clean, announce: true)
+            ui.logEvent(level: "INFO", feature: "settings", name: "names_saved", detail: "count=\(clean.count)")
             return clean
         } ?? names
     }
@@ -134,18 +144,61 @@ final class AppModel: ObservableObject, @unchecked Sendable {
     }
 
     func csvFile() async -> Data {
-        await read { IosBackup.shared.csv(ui: $0) } ?? Data()
+        log("backup", "csv")
+        return await read { IosBackup.shared.csv(ui: $0) } ?? Data()
     }
 
     /// After the backup file was saved where you chose.
     func backupSaved() {
         Prefs.lastBackupAt = Self.now
+        log("backup", "saved")
         perform { $0.say(text: "Backup saved. Keep the password safe: it can't be recovered.") }
     }
 
     enum BackupError: LocalizedError {
         case notOpen
         var errorDescription: String? { "Your data isn't open yet. Try again in a moment." }
+    }
+
+    // MARK: - Bank statement
+
+    /// Reads a statement file (CSV or .xlsx) off the main thread and adds what the app missed.
+    /// [account] is a key from `knownAccounts` ("1234|SBI"), or "" when not sure. Returns the line to show.
+    func importStatement(_ data: Data, name: String, account: String) async -> String {
+        let content = await Task.detached(priority: .userInitiated) { StatementFile.read(data, name: name) }.value
+        switch content {
+        case .unsupported(let why):
+            return why
+        case .csv(let text):
+            return await change { $0.importStatementCsv(text: text, account: account) } ?? BackupError.notOpen.localizedDescription
+        case .rows(let rows):
+            return await change { $0.importStatementRows(rows: rows, account: account) } ?? BackupError.notOpen.localizedDescription
+        }
+    }
+
+    // MARK: - Bank SMS from Shortcuts
+
+    /// A bank SMS from the Shortcuts automation. Returns "added", "matched", "skipped", "unknown",
+    /// "held", "repeat" (same message within 10 minutes) or "not ready".
+    func logBankMessage(sender: String, text: String) async -> String {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return "skipped" }
+        if SmsLog.seenRecently(sender: sender, text: trimmed) {
+            log("capture", "repeat", "source=SMS")
+            return "repeat"
+        }
+        let id = "ios-" + UUID().uuidString
+        let result = await change { $0.logBankMessage(id: id, sender: sender, text: trimmed, receivedAtMillis: Self.now) } ?? "not ready"
+        SmsLog.record(result)
+        await MainActor.run { refreshSmsLog() }
+        return result
+    }
+
+    /// Re-reads the automation's counts (also when the app comes back to the front).
+    func refreshSmsLog() {
+        smsReceived = SmsLog.received
+        smsAdded = SmsLog.added
+        smsLastAt = SmsLog.lastAt
     }
 
     /// Developer tools (the old spike screen) need the raw core.
@@ -159,18 +212,71 @@ final class AppModel: ObservableObject, @unchecked Sendable {
 
     // MARK: - Engine plumbing (on `queue` only)
 
+    /// If opening failed (e.g. a Shortcuts action ran before the iPhone was first unlocked after a
+    /// restart, when the key and file are still locked), try again when the app comes to the front.
+    /// Never deletes anything: a failure only shows an error.
+    func retryOpenIfNeeded() {
+        queue.async {
+            guard self.core == nil else { return }
+            DispatchQueue.main.async { self.failure = nil }
+            self.open()
+        }
+    }
+
     private func open() {
         do {
             let dir = try Self.databaseDirectory()
             let key = try DatabaseKey.loadOrCreate()
             let opened = try IosCore(basePath: dir.path, passphrase: key, offsetMinutes: Self.offsetMinutes)
             _ = opened.ui.setOwnerNames(names: SecureStore.ownerNames(), announce: false)
+            attachLog(opened, dir: dir)
             core = opened
+            // An earlier attempt failed (e.g. before first unlock): note it now that the log is open.
+            if let cause = UserDefaults.standard.string(forKey: "pendingOpenFailure") {
+                opened.ui.logEvent(level: "ERROR", feature: "data", name: "open_failed", detail: "cause=\(cause)")
+                UserDefaults.standard.removeObject(forKey: "pendingOpenFailure")
+            }
+            opened.ui.logEvent(level: "INFO", feature: "app", name: "start", detail: "")
             publish(opened)
         } catch {
+            let e = error as NSError
+            UserDefaults.standard.set("\(e.domain)-\(e.code)".replacingOccurrences(of: " ", with: "_"), forKey: "pendingOpenFailure")
             DispatchQueue.main.async {
                 self.failure = "Couldn't open the database: \(error.localizedDescription)"
             }
+        }
+    }
+
+    // MARK: - Analytics and logs (on this iPhone only, no personal data)
+
+    /// Records an app event. Runs on the engine queue like everything else that touches the core.
+    func log(_ feature: String, _ name: String, _ detail: String = "", level: String = "INFO") {
+        queue.async { self.core?.ui.logEvent(level: level, feature: feature, name: name, detail: detail) }
+    }
+
+    /// Loads the saved log and keeps the file in step: one line appended per event; rewritten when
+    /// old events are dropped. Same file protection as the database folder.
+    private func attachLog(_ core: IosCore, dir: URL) {
+        let url = dir.appendingPathComponent("events.log")
+        if let text = try? String(contentsOf: url, encoding: .utf8) {
+            core.log.load(lines: text.split(separator: "\n").map(String.init))
+        }
+        let book = core.log
+        book.onRecord = { e in Self.append(LogBook.companion.encode(e: e) + "\n", to: url) }
+        book.onCompact = {
+            let text = book.lines().joined(separator: "\n") + "\n"
+            try? text.write(to: url, atomically: true, encoding: .utf8)
+        }
+    }
+
+    private static func append(_ line: String, to url: URL) {
+        let data = Data(line.utf8)
+        if let h = try? FileHandle(forWritingTo: url) {
+            defer { try? h.close() }
+            _ = try? h.seekToEnd()
+            try? h.write(contentsOf: data)
+        } else {
+            try? data.write(to: url)
         }
     }
 
@@ -189,6 +295,7 @@ final class AppModel: ObservableObject, @unchecked Sendable {
         let modes = ui.modeOptions()
         let months = ui.monthOptions(nowMillis: now)
         let custom = ui.customCategories()
+        let accounts = ui.knownAccounts()
         let enc = core.cipherVersion
         let isEncrypted = core.encrypted
         DispatchQueue.main.async {
@@ -204,6 +311,7 @@ final class AppModel: ObservableObject, @unchecked Sendable {
             self.modeOptions = modes
             self.monthOptions = months
             self.customCategories = custom
+            self.knownAccounts = accounts
             self.encryption = enc
             self.encrypted = isEncrypted
             self.version += 1

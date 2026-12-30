@@ -13,9 +13,16 @@ struct SettingsView: View {
         Form {
             LockSection()
             Section {
-                Text("iPhone apps can't read SMS. Next build: a Shortcuts automation hands each new bank SMS to KuberLekh, so spends are logged without opening the app. Until then, add spends with +.")
-                    .font(.footnote).foregroundStyle(.secondary)
-            } header: { Text("Bank SMS") }
+                NavigationLink(model.smsReceived == 0 ? "Set up bank SMS capture (2 min)" : "Bank SMS capture") { SmsSetupView() }
+                Text(model.smsReceived == 0
+                     ? "Optional. Until then, add spends with + or import a statement."
+                     : "On · \(model.smsAdded) added from \(model.smsReceived) messages")
+                    .font(.footnote).foregroundStyle(model.smsReceived == 0 ? Color.secondary : Theme.good)
+            } header: {
+                Text("Bank SMS")
+            } footer: {
+                Text("A Shortcuts automation hands each new bank SMS to KuberLekh. Only bank and card alerts are kept; OTPs and chats are dropped.")
+            }
             NamesSection()
             CategoriesSection()
             ReminderSection()
@@ -27,12 +34,18 @@ struct SettingsView: View {
                     dismiss()
                 }
             } header: { Text("App tour") } footer: { Text("See the welcome pages and the tip on each screen again.") }
+            StatementSection()
             BackupSection()
             DataSection()
             Section {
                 Text("On the Add screen, use the microphone on the keyboard to dictate. KuberLekh needs no microphone permission, never records audio and only gets the text, which you check before saving.")
                     .font(.footnote).foregroundStyle(.secondary)
             } header: { Text("Voice entry") }
+            Section {
+                NavigationLink("Analytics & logs") { AnalyticsView() }
+            } footer: {
+                Text("What the app did, on this iPhone only: feature use, how well bank messages are read, and errors. No amounts, names or message text.")
+            }
             #if DEBUG
             Section { NavigationLink("Developer tools") { DeveloperView() } }
             #endif
@@ -50,12 +63,16 @@ struct SettingsView: View {
 
 private struct LockSection: View {
     @EnvironmentObject private var lock: AppLock
+    @EnvironmentObject private var model: AppModel
     @State private var message: String?
 
     var body: some View {
         Section {
             Toggle("App lock", isOn: Binding(get: { lock.on }, set: { want in
-                Task { message = await lock.set(want) }
+                Task {
+                    message = await lock.set(want)
+                    if message == nil { model.log("settings", want ? "lock_on" : "lock_off") }
+                }
             }))
             if let message { Text(message).font(.footnote).foregroundStyle(Theme.bad) }
         } footer: {
@@ -165,6 +182,7 @@ private struct CategoriesSection: View {
 // MARK: - Daily reminder
 
 private struct ReminderSection: View {
+    @EnvironmentObject private var model: AppModel
     @AppStorage("reminderOn") private var on = false
     @AppStorage("reminderHour") private var hour = 21
     @AppStorage("reminderMinute") private var minute = 0
@@ -195,11 +213,71 @@ private struct ReminderSection: View {
     }
 
     private func turn(_ want: Bool) {
-        guard want else { on = false; Reminders.turnOff(); return }
+        guard want else { on = false; Reminders.turnOff(); model.log("settings", "reminder_off"); return }
         Task {
             let ok = await Reminders.turnOn(hour: hour, minute: minute)
             on = ok
             denied = !ok
+            model.log("settings", ok ? "reminder_on" : "reminder_denied")
+        }
+    }
+}
+
+// MARK: - Bank statement
+
+/// Pick the account, then a CSV or Excel statement from net banking. Spends already here are matched;
+/// only missing ones are added, as review cards. The file is read in memory and not kept.
+private struct StatementSection: View {
+    @EnvironmentObject private var model: AppModel
+    @State private var account: String?     // key from knownAccounts, or "" for "Not sure"
+    @State private var picking = false
+    @State private var busy = false
+    @State private var status: String?
+
+    var body: some View {
+        Section {
+            Text("Which account is it for?").font(.subheadline)
+            FlowLayout(spacing: 6) {
+                ForEach(model.knownAccounts, id: \.key) { a in
+                    Chip(label: a.label, selected: account == a.key) { account = a.key }
+                }
+                Chip(label: "Not sure", selected: account == "") { account = "" }
+            }
+            .padding(.vertical, 4)
+            Button("Choose statement file") { picking = true }
+                .disabled(account == nil || busy)
+                // On this row only (a Section copies presentations onto every row).
+                .fileImporter(isPresented: $picking, allowedContentTypes: [.item]) { result in
+                    guard case .success(let url) = result else { return }
+                    load(url)
+                }
+            if busy { HStack { ProgressView(); Text("Reading the statement…").font(.footnote) } }
+            if let status { Text(status).font(.footnote).foregroundStyle(Theme.accent) }
+        } header: {
+            Text("Bank statement")
+        } footer: {
+            Text("Banks don't send SMS for every small payment. Once a month, import your statement (CSV or Excel from net banking): spends already here are matched, and only the missing ones are added for you to review. The file is read on this iPhone and not kept.")
+        }
+    }
+
+    private func load(_ url: URL) {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        guard size <= StatementFile.maxBytes else {
+            status = "This file is too large for a statement (over 10 MB)."
+            return
+        }
+        guard let data = try? Data(contentsOf: url) else {
+            status = "Couldn't open that file."
+            return
+        }
+        let name = url.lastPathComponent, key = account ?? ""
+        busy = true
+        status = nil
+        Task {
+            status = await model.importStatement(data, name: name, account: key)
+            busy = false
         }
     }
 }
@@ -208,7 +286,7 @@ private struct ReminderSection: View {
 
 /// A file to hand to the Files app (backup or spreadsheet).
 struct ExportFile: FileDocument {
-    static var readableContentTypes: [UTType] { [.data] }
+    static var readableContentTypes: [UTType] { [.data, .plainText, .commaSeparatedText] }
     var data: Data
     init(data: Data) { self.data = data }
     init(configuration: ReadConfiguration) throws { data = configuration.file.regularFileContents ?? Data() }
@@ -305,6 +383,7 @@ private struct BackupSection: View {
                 exporting = true
             } catch {
                 self.error = error.localizedDescription
+                model.log("backup", "failed", "step=save", level: "WARN")
             }
         }
     }
@@ -320,6 +399,7 @@ private struct BackupSection: View {
                 restored = "Restored \(n) \(n == 1 ? "transaction" : "transactions"), with your learned payees, your categories and your names."
             } catch {
                 self.error = error.localizedDescription
+                model.log("backup", "failed", "step=restore", level: "WARN")
             }
         }
     }
@@ -466,6 +546,9 @@ struct DeveloperView: View {
                     }
                 }
                 if let last { Text(last).font(.footnote).foregroundStyle(.secondary) }
+            }
+            Section {
+                Button("Reset bank SMS status (to test “Did it work?”)") { SmsLog.reset(); model.refreshSmsLog() }
             }
         }
         .navigationTitle("Developer tools")
