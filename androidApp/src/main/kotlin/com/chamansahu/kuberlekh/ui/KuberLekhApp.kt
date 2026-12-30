@@ -39,6 +39,8 @@ import com.chamansahu.kuberlekh.ui.insights.InsightsScreen
 import com.chamansahu.kuberlekh.ui.detail.TransactionDetailScreen
 import com.chamansahu.kuberlekh.ui.settings.SettingsScreen
 import com.chamansahu.kuberlekh.ui.split.SplitScreen
+import com.chamansahu.kuberlekh.ui.tour.coachTarget
+import androidx.compose.foundation.layout.fillMaxSize
 
 enum class Tab { HOME, ACTIVITY, ADD, SPLIT, INSIGHTS }
 
@@ -82,13 +84,13 @@ fun KuberLekhApp(state: AppState) {
         if (result == SnackbarResult.ActionPerformed && canUndo) state.undo() else state.clearNotice()
     }
 
-    // First time in the main app (or replayed from Settings): a few welcome pages.
+    // First time on Home (or replayed from Settings): bubbles point at each part of the screen.
     val welcomeSeen = remember(version) { state.welcomeSeen() }
-    if (!welcomeSeen) {
-        com.chamansahu.kuberlekh.ui.tour.WelcomeTour(onDone = { tab = Tab.HOME; state.finishWelcome() })
-        return
-    }
+    val coach = remember { com.chamansahu.kuberlekh.ui.tour.CoachTargets() }
+    LaunchedEffect(welcomeSeen) { if (!welcomeSeen) { showSettings = false; showAnalytics = false; openTxnId = null; tab = Tab.HOME } }
 
+    androidx.compose.runtime.CompositionLocalProvider(com.chamansahu.kuberlekh.ui.tour.LocalCoachTargets provides coach) {
+    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbar) },
@@ -101,6 +103,7 @@ fun KuberLekhApp(state: AppState) {
                 )
                 NavigationBarItem(
                     selected = tab == Tab.ACTIVITY, onClick = { showSettings = false; showAnalytics = false; openTxnId = null; tab = Tab.ACTIVITY },
+                    modifier = Modifier.coachTarget(coach, "tab.activity"),
                     icon = {
                         BadgedBox(badge = { if (reviewCount > 0) Badge { Text("$reviewCount") } }) {
                             Icon(painterResource(R.drawable.ic_activity), contentDescription = null)
@@ -110,6 +113,7 @@ fun KuberLekhApp(state: AppState) {
                 )
                 NavigationBarItem(
                     selected = tab == Tab.ADD, onClick = { showSettings = false; showAnalytics = false; openTxnId = null; tab = Tab.ADD },
+                    modifier = Modifier.coachTarget(coach, "tab.add"),
                     icon = {
                         Box(
                             Modifier.size(44.dp).background(MaterialTheme.colorScheme.secondary, RoundedCornerShape(14.dp)),
@@ -120,7 +124,6 @@ fun KuberLekhApp(state: AppState) {
                     },
                     label = null,
                     alwaysShowLabel = false,
-                    modifier = Modifier,
                 )
                 NavigationBarItem(
                     selected = tab == Tab.SPLIT, onClick = { showSettings = false; showAnalytics = false; openTxnId = null; tab = Tab.SPLIT },
@@ -129,6 +132,7 @@ fun KuberLekhApp(state: AppState) {
                 )
                 NavigationBarItem(
                     selected = tab == Tab.INSIGHTS, onClick = { showSettings = false; showAnalytics = false; openTxnId = null; tab = Tab.INSIGHTS },
+                    modifier = Modifier.coachTarget(coach, "tab.insights"),
                     icon = { Icon(painterResource(R.drawable.ic_insights), contentDescription = null) },
                     label = { Text("Insights") },
                 )
@@ -162,5 +166,10 @@ fun KuberLekhApp(state: AppState) {
             Tab.SPLIT -> SplitScreen(padding)
             Tab.INSIGHTS -> InsightsScreen(state, padding, onOpen = { openTxnId = it })
         } }
+    }
+    if (!welcomeSeen && tab == Tab.HOME && !showSettings && !showAnalytics && openTxnId == null) {
+        com.chamansahu.kuberlekh.ui.tour.CoachTour(coach, onDone = { state.finishWelcome() })
+    }
+    }
     }
 }

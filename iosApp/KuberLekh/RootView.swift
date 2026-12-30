@@ -7,13 +7,12 @@ struct RootView: View {
     @EnvironmentObject private var lock: AppLock
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("welcomeSeen") private var welcomeSeen = false
+    @StateObject private var coach = CoachTargets()
 
     var body: some View {
         Group {
             if lock.locked {
                 LockView()
-            } else if !welcomeSeen {
-                WelcomeView { model.tab = .home; welcomeSeen = true }
             } else if let failure = model.failure {
                 ContentUnavailableView("Couldn't open your data", systemImage: "lock.trianglebadge.exclamationmark",
                                        description: Text(failure))
@@ -60,9 +59,26 @@ struct RootView: View {
                 .tag(AppTab.insights)
         }
         .overlay(alignment: .bottom) { NoticeBar().padding(.bottom, 58) }
+        // First time on Home (or replayed from Settings): bubbles point at each part of the screen.
+        .overlay {
+            if !welcomeSeen && model.tab == .home && !model.showSettings {
+                CoachOverlay(targets: coach) { finishTour() }
+            }
+        }
+        .environmentObject(coach)
+        .onAppear { if !welcomeSeen { model.tab = .home } }
+        .onChange(of: welcomeSeen) { _, seen in if !seen { model.tab = .home } }
         .sheet(isPresented: $model.showSettings) {
             NavigationStack { SettingsView() }.environmentObject(model).environmentObject(lock)
         }
+    }
+}
+
+extension RootView {
+    func finishTour() {
+        withAnimation { welcomeSeen = true }
+        Prefs.setTipSeen(.home) // the Home tip says the same as the tour
+        model.log("app", "tour_done")
     }
 }
 

@@ -33,7 +33,7 @@ struct SettingsView: View {
                     model.perform { _ in }
                     dismiss()
                 }
-            } header: { Text("App tour") } footer: { Text("See the welcome pages and the tip on each screen again.") }
+            } header: { Text("App tour") } footer: { Text("See the guided tour on Home and the tip on each screen again.") }
             StatementSection()
             BackupSection()
             DataSection()

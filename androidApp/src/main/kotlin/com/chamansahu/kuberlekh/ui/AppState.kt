@@ -62,9 +62,15 @@ class AppState(
         log(Feature.SETTINGS, if (on) "reminder_on" else "reminder_off")
     }
     fun reminderSuggestionDismissed(): Boolean = com.chamansahu.kuberlekh.reminder.Reminders.suggestionDismissed(context)
-    // App tour (welcome pages + one-time tips). Only "seen" flags are stored.
+    // App tour (bubbles on Home + one-time tips). Only "seen" flags are stored.
     fun welcomeSeen(): Boolean = com.chamansahu.kuberlekh.ui.tour.Tour.welcomeSeen(context)
-    fun finishWelcome() { com.chamansahu.kuberlekh.ui.tour.Tour.setWelcomeSeen(context); version++ }
+    fun finishWelcome() {
+        com.chamansahu.kuberlekh.ui.tour.Tour.setWelcomeSeen(context)
+        // The Home tip says the same as the tour: don't show it after.
+        com.chamansahu.kuberlekh.ui.tour.Tour.setTipSeen(context, com.chamansahu.kuberlekh.ui.tour.Tour.Tip.HOME.name)
+        log(com.chamansahu.kuberlekh.core.log.Feature.APP, "tour_done")
+        version++
+    }
     fun tipVisible(tip: com.chamansahu.kuberlekh.ui.tour.Tour.Tip): Boolean = !com.chamansahu.kuberlekh.ui.tour.Tour.tipSeen(context, tip.name)
     fun dismissTip(tip: com.chamansahu.kuberlekh.ui.tour.Tour.Tip) { com.chamansahu.kuberlekh.ui.tour.Tour.setTipSeen(context, tip.name); version++ }
     fun replayTour() { com.chamansahu.kuberlekh.ui.tour.Tour.reset(context); version++ }

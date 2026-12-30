@@ -37,7 +37,7 @@ import androidx.compose.ui.unit.sp
 import com.chamansahu.kuberlekh.ui.SectionCard
 
 /**
- * App tour: a few welcome pages the first time the main app opens, then a one-time tip at the top of
+ * App tour: bubbles on Home the first time the main app opens ([CoachTour]), then a one-time tip at the top of
  * each main screen. Only "seen" flags are stored (no personal data). Settings → "Show the app tour
  * again" clears them.
  */
@@ -77,7 +77,7 @@ private val pages = listOf(
     Page("🔒", "Private by design", "Everything stays on this phone, encrypted. No internet permission, no full SMS stored, no amounts in notifications."),
 )
 
-/** Full-screen welcome pages. [onDone] runs on Skip or after the last page. */
+/** Full-screen welcome pages (no longer shown: replaced by the bubble tour on Home). [onDone] runs on Skip or after the last page. */
 @Composable
 fun WelcomeTour(onDone: () -> Unit) {
     var i by rememberSaveable { mutableStateOf(0) }
