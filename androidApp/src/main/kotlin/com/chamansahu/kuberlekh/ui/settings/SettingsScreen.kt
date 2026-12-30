@@ -52,7 +52,7 @@ import androidx.compose.foundation.layout.padding
 import com.chamansahu.kuberlekh.ui.SectionCard
 
 @Composable
-fun SettingsScreen(state: AppState, contentPadding: PaddingValues, onBack: () -> Unit) {
+fun SettingsScreen(state: AppState, contentPadding: PaddingValues, onBack: () -> Unit, onOpenAnalytics: () -> Unit = {}) {
     BackHandler(onBack = onBack)
     var names by remember { mutableStateOf(state.ownerNames()) }
     var input by remember { mutableStateOf("") }
@@ -172,7 +172,10 @@ fun SettingsScreen(state: AppState, contentPadding: PaddingValues, onBack: () ->
                         if (want && reason != null) { lockMessage = reason; return@Switch }
                         // Prove it's you before turning the lock on or off.
                         AppLock.prompt(activity, if (want) "Turn on app lock" else "Turn off app lock",
-                            onSuccess = { AppLock.setOn(context, want); AppLock.unlocked(); lockOn = want; lockMessage = null },
+                            onSuccess = {
+                                AppLock.setOn(context, want); AppLock.unlocked(); lockOn = want; lockMessage = null
+                                state.log(com.chamansahu.kuberlekh.core.log.Feature.SETTINGS, if (want) "lock_on" else "lock_off")
+                            },
                             onFail = { lockMessage = it },
                         )
                     })
@@ -373,6 +376,18 @@ fun SettingsScreen(state: AppState, contentPadding: PaddingValues, onBack: () ->
             }
         }
         item { StatementSection(state) }
+        item {
+            SectionCard {
+                Text("Analytics & logs", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text(
+                    "What the app did, on this phone only: feature use, how well bank messages are read, and errors. " +
+                        "No amounts, names or message text.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedButton(onClick = onOpenAnalytics) { Text("Open analytics & logs") }
+            }
+        }
         item { BackupSection(state) }
         item {
             SectionCard {

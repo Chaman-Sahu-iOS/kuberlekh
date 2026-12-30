@@ -94,6 +94,9 @@ class ExpenseEngine(
 ) {
     private val parser = AlertParser(templates)
 
+    /** On-device analytics and log (no personal data). Set by the app; null in tests. */
+    var log: com.chamansahu.kuberlekh.core.log.LogBook? = null
+
     init {
         CategoryCatalog.setCustom(rules.customCategories())
     }
@@ -103,6 +106,7 @@ class ExpenseEngine(
      * [CategoryCatalog.nameProblem] objects to the name (empty, too long, already exists).
      */
     fun addCategory(name: String, group: String): CategoryInfo? {
+        log?.info(com.chamansahu.kuberlekh.core.log.Feature.SETTINGS, "category_added")
         if (CategoryCatalog.nameProblem(name) != null) return null
         val info = CategoryCatalog.customInfo(CategoryCatalog.CUSTOM_PREFIX + ids.next(), CategoryCatalog.cleanName(name), group)
         rules.putCustomCategory(info)
@@ -115,6 +119,7 @@ class ExpenseEngine(
      * filed under it. Built-in categories can't be deleted. Returns how many transactions changed.
      */
     fun deleteCategory(id: String): Int {
+        log?.info(com.chamansahu.kuberlekh.core.log.Feature.SETTINGS, "category_deleted")
         if (!CategoryCatalog.isCustom(id)) return 0
         rules.deleteCustomCategory(id)
         CategoryCatalog.setCustom(rules.customCategories())
@@ -130,7 +135,22 @@ class ExpenseEngine(
     /** How many transactions are filed under [categoryId] (shown before deleting it). */
     fun countIn(categoryId: String): Int = store.all().count { it.categoryId == categoryId }
 
-    fun ingest(event: RawEvent): IngestResult {
+    fun ingest(event: RawEvent): IngestResult = ingestMessage(event).also { r ->
+        log?.capture(
+            source = event.source.name, sender = event.sender,
+            result = when (r) {
+                is IngestResult.Created -> "added"
+                is IngestResult.Merged -> "matched"
+                is IngestResult.Enriched -> "enriched"
+                is IngestResult.Held -> "held"
+                is IngestResult.Unparsed -> "unknown"
+                is IngestResult.Dropped -> "skipped"
+            },
+            reason = (r as? IngestResult.Dropped)?.reason?.name,
+        )
+    }
+
+    private fun ingestMessage(event: RawEvent): IngestResult {
         releaseExpiredMerchantPayments(event.receivedAtMillis)
         when (val f = filter.check(event)) {
             is FilterResult.Drop -> return IngestResult.Dropped(event.id, f.reason)
@@ -234,13 +254,17 @@ class ExpenseEngine(
         com.chamansahu.kuberlekh.core.match.BalanceGaps.find(store.all(), dismissedGaps())
 
     /** "Not a spend" / "Ignore" on a gap (bank charges the user doesn't want to track, money moved elsewhere). */
-    fun dismissGap(id: String) = store.addDeletedEvents(listOf(GAP_PREFIX + id))
+    fun dismissGap(id: String) {
+        log?.info(com.chamansahu.kuberlekh.core.log.Feature.REVIEW, "gap_ignored")
+        store.addDeletedEvents(listOf(GAP_PREFIX + id))
+    }
 
     /**
      * "Add as spend": records the gap as one spend on that account, just before the later balance
      * message, so the gap closes. With no name it shows as "Spent with no SMS" and asks for a category.
      */
     fun addGapAsSpend(id: String, name: String? = null, categoryId: String? = null): Transaction? {
+        log?.info(com.chamansahu.kuberlekh.core.log.Feature.REVIEW, "gap_added")
         val g = balanceGaps().firstOrNull { it.id == id } ?: return null
         val label = name?.trim()?.ifEmpty { null } ?: GAP_NAME
         val key = name?.let(MerchantNames::key)
@@ -269,6 +293,7 @@ class ExpenseEngine(
      * statement again adds nothing.
      */
     fun importStatement(rows: List<com.chamansahu.kuberlekh.core.statement.StatementRow>, accountLast4: String?, institution: String?): StatementResult {
+        log?.info(com.chamansahu.kuberlekh.core.log.Feature.STATEMENT, "import", "rows=${rows.size}")
         val all = store.all()
         val tombstones = store.deletedEventIds()
         val used = HashSet<String>()
@@ -367,7 +392,10 @@ class ExpenseEngine(
     }
 
     /** "Not coming" on a refund on the way: stop waiting for it (nothing was counted, so nothing changes). */
-    fun dismissRefundOnTheWay(id: String) = enricher.forget(id)
+    fun dismissRefundOnTheWay(id: String) {
+        log?.info(com.chamansahu.kuberlekh.core.log.Feature.REVIEW, "refund_not_coming")
+        enricher.forget(id)
+    }
 
     /**
      * Merchant payments that never got a bank alert become draft spends (low confidence, so they go to
@@ -410,6 +438,7 @@ class ExpenseEngine(
 
     /** Cash and other manual entries (keypad or voice). The user typed it, so it is confirmed. */
     fun addManual(amount: Money, merchant: String, mode: PaymentMode, occurredAtMillis: Long, categoryId: String? = null, note: String? = null): Transaction {
+        log?.info(com.chamansahu.kuberlekh.core.log.Feature.ADD, "spend", "mode=${mode.name}")
         require(amount.paise > 0) { "amount must be positive" }
         val txn = Transaction(
             id = ids.next(), amount = amount, myShare = amount, direction = Direction.DEBIT,
@@ -428,6 +457,7 @@ class ExpenseEngine(
      * spending. [from] is who or what it was from; a "Money in" category is learned for that name.
      */
     fun addManualReceived(amount: Money, from: String, mode: PaymentMode, occurredAtMillis: Long, categoryId: String? = null, note: String? = null): Transaction {
+        log?.info(com.chamansahu.kuberlekh.core.log.Feature.ADD, "received", "mode=${mode.name}")
         require(amount.paise > 0) { "amount must be positive" }
         val key = MerchantNames.key(from)
         val cat = categoryId?.takeIf { CategoryCatalog.isMoneyIn(it) } ?: moneyInRule(key)
@@ -453,6 +483,7 @@ class ExpenseEngine(
      * Returns how many other waiting cards from that payer were kept too.
      */
     fun keepReceived(id: String, categoryId: String? = null): Int {
+        log?.info(com.chamansahu.kuberlekh.core.log.Feature.REVIEW, "keep_received", if (categoryId == null) "" else "with_category")
         val cat = categoryId?.takeIf { CategoryCatalog.isMoneyIn(it) }
         val t = update(id) {
             it.copy(status = TxnStatus.CONFIRMED, possibleDuplicateOf = null, categoryId = cat ?: it.categoryId)
@@ -477,6 +508,7 @@ class ExpenseEngine(
      * the payee, so their next one follows the user's choice. Returns false if the change doesn't fit.
      */
     fun changeKind(id: String, kind: TxnKind): Boolean {
+        log?.info(com.chamansahu.kuberlekh.core.log.Feature.EDIT, "change_kind", "to=${kind.name}")
         val t = store.get(id) ?: return false
         if (!kindChangeAllowed(t.direction, t.kind, kind)) return false
         val changed = t.copy(kind = kind, status = TxnStatus.CONFIRMED, possibleDuplicateOf = null)
@@ -540,6 +572,7 @@ class ExpenseEngine(
     private fun isKeptPayer(key: String?) = key != null && rules.all()[KEEP_PREFIX + key] == KEEP
 
     fun confirm(id: String, categoryId: String? = null): Transaction? {
+        log?.info(com.chamansahu.kuberlekh.core.log.Feature.REVIEW, "confirm")
         val t = update(id) { it.copy(status = TxnStatus.CONFIRMED, categoryId = categoryId ?: it.categoryId, possibleDuplicateOf = null) }
         if (t != null && categoryId != null) teach(keyOf(t), categoryId)
         return t
@@ -547,6 +580,7 @@ class ExpenseEngine(
 
     /** Like [confirm] with a category; returns how many other spends at this merchant were updated too. */
     fun confirmAndLearn(id: String, categoryId: String): Int {
+        log?.info(com.chamansahu.kuberlekh.core.log.Feature.REVIEW, "category_picked")
         val t = update(id) { it.copy(status = TxnStatus.CONFIRMED, categoryId = categoryId, possibleDuplicateOf = null) } ?: return 0
         return teach(keyOf(t), categoryId)
     }
@@ -586,6 +620,7 @@ class ExpenseEngine(
      * payee everywhere. Returns how many other transactions changed.
      */
     fun edit(id: String, eIn: Edit): Int {
+        log?.info(com.chamansahu.kuberlekh.core.log.Feature.EDIT, "save")
         val t = store.get(id) ?: return 0
         // A spend category never goes on money in, and a "Money in" category never on a spend.
         val e = if (eIn.categoryId != null && CategoryCatalog.isMoneyIn(eIn.categoryId) != isMoneyIn(t)) eIn.copy(categoryId = null) else eIn
@@ -625,6 +660,7 @@ class ExpenseEngine(
      * deleted, for Undo ([undoDelete]).
      */
     fun delete(id: String): Transaction? {
+        log?.info(com.chamansahu.kuberlekh.core.log.Feature.EDIT, "delete")
         val t = store.get(id) ?: return null
         store.addDeletedEvents(t.sourceEventIds)
         store.delete(id)
@@ -635,6 +671,7 @@ class ExpenseEngine(
 
     /** Puts a deleted transaction back exactly as it was. */
     fun undoDelete(t: Transaction) {
+        log?.info(com.chamansahu.kuberlekh.core.log.Feature.EDIT, "undo_delete")
         store.removeDeletedEvents(t.sourceEventIds)
         store.upsert(t)
     }
@@ -721,10 +758,14 @@ class ExpenseEngine(
             ?: categorizer.categorize(merchant)
     }
 
-    fun ignore(id: String): Transaction? = update(id) { it.copy(status = TxnStatus.IGNORED) }
+    fun ignore(id: String): Transaction? {
+        log?.info(com.chamansahu.kuberlekh.core.log.Feature.REVIEW, "not_a_spend")
+        return update(id) { it.copy(status = TxnStatus.IGNORED) }
+    }
 
     /** "Duplicate?" → Merge: fold this draft into the transaction it duplicates. */
     fun mergeDuplicate(id: String): Transaction? {
+        log?.info(com.chamansahu.kuberlekh.core.log.Feature.REVIEW, "merge_duplicate")
         val dup = store.get(id) ?: return null
         val target = dup.possibleDuplicateOf?.let(store::get) ?: return null
         store.upsert(dup.copy(status = TxnStatus.IGNORED, possibleDuplicateOf = null))
@@ -756,6 +797,7 @@ class ExpenseEngine(
      * Returns how many transactions were restored.
      */
     fun restoreBackup(d: com.chamansahu.kuberlekh.core.backup.BackupData): Int {
+        log?.info(com.chamansahu.kuberlekh.core.log.Feature.BACKUP, "restore", "count=${d.transactions.size}")
         enricher.clear()
         store.replaceAll(d.transactions.distinctBy { it.id })
         store.addDeletedEvents(d.deletedEventIds)
@@ -767,6 +809,7 @@ class ExpenseEngine(
 
     /** Wipes every transaction on this device. Settings asks the user to confirm first. */
     fun deleteAllData() {
+        log?.warn(com.chamansahu.kuberlekh.core.log.Feature.DATA, "delete_all", "count=${store.all().size}")
         store.clear()
         rules.clear() // also the user's own categories
         CategoryCatalog.setCustom(emptyList())
@@ -793,6 +836,7 @@ class ExpenseEngine(
 
     /** "Leave older ones as they are": marks them reviewed; ones without a category stay Uncategorised. */
     fun acceptOlder(nowMillis: Long, windowDays: Int = REVIEW_WINDOW_DAYS): Int {
+        log?.info(com.chamansahu.kuberlekh.core.log.Feature.REVIEW, "accept_older")
         val older = olderToReview(nowMillis, windowDays)
         older.forEach { store.upsert(it.copy(status = TxnStatus.CONFIRMED, possibleDuplicateOf = null)) }
         return older.size

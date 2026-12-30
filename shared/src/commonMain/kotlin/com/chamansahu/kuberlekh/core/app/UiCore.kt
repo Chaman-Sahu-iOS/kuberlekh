@@ -1,6 +1,14 @@
 package com.chamansahu.kuberlekh.core.app
 
 import com.chamansahu.kuberlekh.core.ExpenseEngine
+import com.chamansahu.kuberlekh.core.IngestResult
+import com.chamansahu.kuberlekh.core.model.RawEvent
+import com.chamansahu.kuberlekh.core.log.LogLevel
+import com.chamansahu.kuberlekh.core.log.LogReport
+import com.chamansahu.kuberlekh.core.log.UiHealthLine
+import com.chamansahu.kuberlekh.core.log.UiLogRow
+import com.chamansahu.kuberlekh.core.log.UiUsageGroup
+import com.chamansahu.kuberlekh.core.statement.StatementReader
 import com.chamansahu.kuberlekh.core.backup.BackupCrypto
 import com.chamansahu.kuberlekh.core.backup.BackupException
 import com.chamansahu.kuberlekh.core.backup.BackupFile
@@ -385,6 +393,88 @@ class UiCore(private val engine: ExpenseEngine, var offsetMinutes: Int) {
 
 
 
+
+    // ---------------- bank SMS from the Shortcuts automation (iPhone) ----------------
+
+    /**
+     * One bank SMS handed over by the "Log bank message" action. Goes through exactly the same filter,
+     * templates, matching and learning as an SMS on Android; OTPs, chats and promotions are dropped
+     * before anything is stored. Returns a short key: "added", "matched", "skipped", "unknown", "held".
+     * No message text or amount is returned (it may show in Shortcuts).
+     */
+    fun logBankMessage(id: String, sender: String, text: String, receivedAtMillis: Long): String =
+        when (engine.ingest(RawEvent(id, SourceType.SMS, sender.trim(), text, receivedAtMillis))) {
+            is IngestResult.Created -> "added"
+            is IngestResult.Merged, is IngestResult.Enriched -> "matched"
+            is IngestResult.Dropped -> "skipped"
+            is IngestResult.Unparsed -> "unknown"
+            is IngestResult.Held -> "held"
+        }
+
+
+    // ---------------- bank statement import ----------------
+
+    /** Accounts seen in your bank SMS (not cards), most used first: key "1234|SBI", label "SBI ··1234". */
+    fun knownAccounts(): List<UiOption> =
+        engine.transactions().filter { it.accountLast4 != null && it.mode != PaymentMode.CREDIT_CARD }
+            .groupBy { it.accountLast4!! to it.institution?.substringBefore(" · ") }
+            .entries.sortedByDescending { it.value.size }
+            .map { (k, _) -> UiOption(k.first + "|" + (k.second ?: ""), listOfNotNull(k.second, "··" + k.first).joinToString(" ")) }
+
+    /** A CSV statement's text. [account] is a key from [knownAccounts], or "" when not sure. */
+    fun importStatementCsv(text: String, account: String): String =
+        importStatementRows(StatementReader.csv(text.removePrefix("\uFEFF")).take(MAX_STATEMENT_ROWS), account)
+
+    /**
+     * A statement already split into rows of cells (CSV or Excel). Spends already in the app are matched;
+     * only missing ones are added, as review cards. Returns the result line to show (same as Android).
+     */
+    fun importStatementRows(rows: List<List<String>>, account: String): String {
+        val p = StatementReader.read(rows.take(MAX_STATEMENT_ROWS), offsetMinutes)
+        if (p.rows.isEmpty()) return p.problem ?: "No transactions found in this file."
+        val last4 = account.substringBefore("|").ifBlank { null }
+        val institution = account.substringAfter("|", "").ifBlank { null }
+        val r = engine.importStatement(p.rows, last4, institution)
+        engine.log?.info(com.chamansahu.kuberlekh.core.log.Feature.STATEMENT, "result",
+            "lines=${p.rows.size} matched=${r.matched} added=${r.added.size} before=${r.alreadyImported}")
+        return buildString {
+            append("${p.rows.size} lines read · ${r.matched} already in the app · ${r.added.size} added to review")
+            if (r.alreadyImported > 0) append(" · ${r.alreadyImported} imported before")
+            if (r.deleted > 0) append(" · ${r.deleted} you had deleted")
+            if (r.replacedGapEntries > 0) append(" · ${r.replacedGapEntries} \"Spent with no SMS\" replaced by the real payments")
+        }
+    }
+
+
+    // ---------------- analytics and logs (on this phone only, no personal data) ----------------
+
+    /** Records an app event (backup saved, lock turned on…). [level] "INFO" | "WARN" | "ERROR". */
+    fun logEvent(level: String, feature: String, name: String, detail: String) {
+        val l = LogLevel.entries.firstOrNull { it.name == level } ?: LogLevel.INFO
+        engine.log?.record(l, feature, name, detail)
+    }
+
+    fun analyticsUsage(period: String, nowMillis: Long): List<UiUsageGroup> =
+        engine.log?.let { LogReport.usage(it, LogReport.since(period, nowMillis, offsetMinutes)) } ?: emptyList()
+
+    fun analyticsHealth(period: String, nowMillis: Long): List<UiHealthLine> =
+        engine.log?.let { LogReport.health(it, LogReport.since(period, nowMillis, offsetMinutes)) } ?: emptyList()
+
+    /** [features] / [levels] empty = all. */
+    fun logRows(features: List<String>, levels: List<String>, period: String, text: String, nowMillis: Long): List<UiLogRow> =
+        engine.log?.let { LogReport.rows(it, features, levels, LogReport.since(period, nowMillis, offsetMinutes), text, offsetMinutes) } ?: emptyList()
+
+    fun logExport(): String = engine.log?.let { LogReport.export(it, offsetMinutes) } ?: ""
+
+    fun clearLog() {
+        engine.log?.clear()
+        notice = "Log cleared."
+    }
+
+    fun periodOptions(): List<UiOption> = LogReport.periods.map { UiOption(it.key, it.label) }
+    fun levelOptions(): List<UiOption> = LogReport.levels.map { UiOption(it.key, it.label) }
+    fun featureOptions(): List<UiOption> = LogReport.features.map { UiOption(it.key, it.label) }
+
     // ---------------- Settings ----------------
 
     /** Names as they'll be saved (trimmed, no duplicates). */
@@ -706,6 +796,7 @@ class UiCore(private val engine: ExpenseEngine, var offsetMinutes: Int) {
     companion object {
         private const val DAY_MS = 86_400_000L
         private const val BACKUP_DUE_DAYS = 30L
+        private const val MAX_STATEMENT_ROWS = 20_000
         private val COMMON = listOf(
             "groceries.daily", "food.eating_out", "groceries.quick_commerce", "food.delivery", "shopping.online", "transport.cab",
         )

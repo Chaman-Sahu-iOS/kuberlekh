@@ -72,3 +72,14 @@ and every phase ends with a security gate. If a change can't meet a rule here, s
 - [ ] **Phase 1:** DB file unreadable without the key on a real phone; logs checked for personal data; every access mode tested including all permissions denied.
 - [ ] **Phase 2:** a server DB dump shows only ciphertext; row-level security tests pass; invite links expire and can't be reused.
 - [ ] **Before going public:** OWASP MASVS self-review; dependency audit; DPDP Act consent and deletion flows.
+
+
+## Never lose the user's data (30 Dec 2026)
+- No code path deletes the database because it can't be opened. Unreadable files are kept aside with their key and retried on later launches; only the user's own "Delete all data" (confirmed) removes entries.
+- The Keystore key is created only when it doesn't exist; an existing key that can't be read is never replaced.
+- Automatic daily backup (optional, recommended): AES-256-GCM `.klbackup` to a folder the user picks. Its password is stored on the phone encrypted by the Keystore key so backups can run unattended; it's still needed to restore elsewhere. A backup is never replaced by a much smaller one.
+- Test builds use a separate application id (`.debug`), so testing never wipes the everyday app.
+
+## Analytics and logs (30 Dec 2026)
+- On the phone only (`events.log`, app-private). Events hold what happened, the feature, counts, bank sender codes and error class names. Never amounts, payee or person names, message text, notes, account numbers or passwords; a phone-number sender is logged as "phone number". The user can view, filter, export (as text they choose to share) and clear it.
+- No analytics leaves the phone. Any future online analytics (e.g. Firebase) must be opt-in, off by default, and send only these same non-personal events.

@@ -7,6 +7,7 @@ import co.touchlab.sqliter.DatabaseConfiguration
 import com.chamansahu.kuberlekh.core.ExpenseEngine
 import com.chamansahu.kuberlekh.core.IngestResult
 import com.chamansahu.kuberlekh.core.app.UiCore
+import com.chamansahu.kuberlekh.core.log.LogBook
 import com.chamansahu.kuberlekh.core.db.KuberLekhDb
 import com.chamansahu.kuberlekh.core.demo.DemoData
 import com.chamansahu.kuberlekh.core.insights.Insights
@@ -53,6 +54,9 @@ class IosCore @Throws(Throwable::class) constructor(
     private val passphrase: String,
     offsetMinutes: Int,
 ) {
+    /** On-device analytics and log (no personal data). The app loads and saves its lines. */
+    val log: LogBook = LogBook({ nowMillis() })
+
     private var driver: SqlDriver = openDriver()
     private var engine: ExpenseEngine = newEngine(driver)
 
@@ -83,7 +87,7 @@ class IosCore @Throws(Throwable::class) constructor(
             store = transactions,
             rules = SqlCategoryRuleStore(d) { nowMillis() },
             enricher = Enricher(pending = SqlPendingAlertStore(d)),
-        ).also { it.refreshDrafts() }
+        ).also { it.log = log; it.refreshDrafts() }
     }
 
     private fun readCipherVersion(d: SqlDriver): String? = runCatching {

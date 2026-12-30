@@ -6,6 +6,7 @@ struct HomeView: View {
     @EnvironmentObject private var model: AppModel
     @AppStorage("reminderOn") private var reminderOn = false
     @AppStorage("reminderSuggestDismissed") private var suggestDismissed = false
+    @AppStorage("smsSetupCardDismissed") private var smsCardDismissed = false
 
     var body: some View {
         ScrollView {
@@ -24,8 +25,9 @@ struct HomeView: View {
                             Button("Back up now in Settings") { model.showSettings = true }.font(.subheadline.weight(.semibold))
                         }
                     }
-                    // Spends are added by hand on iPhone for now: suggest a daily reminder once.
-                    if !reminderOn && !suggestDismissed { reminderSuggestion }
+                    // No bank SMS automation yet: offer the 2-minute setup, and a daily reminder.
+                    if model.smsReceived == 0 && !smsCardDismissed { smsSetupCard }
+                    if !reminderOn && !suggestDismissed && model.smsReceived == 0 { reminderSuggestion }
                     if !s.topGroups.isEmpty {
                         Card {
                             CardTitle(text: "Top categories")
@@ -42,7 +44,7 @@ struct HomeView: View {
                     if s.isEmpty {
                         Card {
                             CardTitle(text: "No spends yet")
-                            Hint(text: "Tap + to add cash and money in hand. Bank SMS capture on iPhone comes with the Shortcuts setup in Settings.")
+                            Hint(text: "Tap Me → Bank SMS to log bank and card spends automatically with Shortcuts, or tap + to add cash by keypad or dictation.")
                         }
                     } else {
                         Card {
@@ -93,6 +95,22 @@ struct HomeView: View {
             }
         }
         .padding(.top, 8)
+    }
+
+    private var smsSetupCard: some View {
+        Card {
+            HStack(spacing: 8) {
+                Image(systemName: "bolt.fill").foregroundStyle(Theme.saffron)
+                CardTitle(text: "Log bank SMS automatically")
+            }
+            Hint(text: "A 2-minute Shortcuts setup, once. Then bank and card spends appear by themselves.")
+            HStack(spacing: 16) {
+                NavigationLink("Show me how") { SmsSetupView() }
+                Button("Not now") { smsCardDismissed = true }
+            }
+            .font(.subheadline.weight(.semibold))
+            .buttonStyle(.borderless)
+        }
     }
 
     private var reminderSuggestion: some View {
