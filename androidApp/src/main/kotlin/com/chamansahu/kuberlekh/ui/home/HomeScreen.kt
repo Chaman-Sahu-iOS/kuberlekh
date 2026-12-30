@@ -39,6 +39,7 @@ import com.chamansahu.kuberlekh.ui.sourceLine
 import com.chamansahu.kuberlekh.ui.theme.AppColors
 import com.chamansahu.kuberlekh.ui.dayOf
 import com.chamansahu.kuberlekh.ui.tour.TipCard
+import com.chamansahu.kuberlekh.ui.tour.coachTarget
 import com.chamansahu.kuberlekh.ui.tour.Tour
 import com.chamansahu.kuberlekh.ui.timeOf
 
@@ -57,8 +58,9 @@ fun HomeScreen(
     val showBackup = remember(version) { state.backupDue() && state.transactions().size >= 20 }
     val refunds = remember(version) { state.refundsOnTheWay() }
     val gaps = remember(version) { state.balanceGaps() }
-    val showTip = remember(version) { state.tipVisible(Tour.Tip.HOME) }
+    val showTip = remember(version) { state.tipVisible(Tour.Tip.HOME) && state.welcomeSeen() }
     val openFailedAt = remember(version) { state.openFailureAt() }
+    val coach = com.chamansahu.kuberlekh.ui.tour.LocalCoachTargets.current
     val suggestReminder = remember(version) { !state.smsAllowed() && !state.reminderOn() && !state.reminderSuggestionDismissed() }
 
     LazyColumn(
@@ -71,7 +73,7 @@ fun HomeScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item { Header(s, onOpenInsights, onOpenSettings) }
-        item { DailyBars(s) }
+        item { Box(Modifier.coachTarget(coach, "home.bars")) { DailyBars(s) } }
         // The saved data couldn't be opened, so the app started empty; the old file was kept aside.
         if (openFailedAt > 0) item {
             SectionCard(container = MaterialTheme.colorScheme.errorContainer) {
@@ -92,7 +94,7 @@ fun HomeScreen(
             }
         }
         if (showTip) item { TipCard(Tour.Tip.HOME) { state.dismissTip(Tour.Tip.HOME) } }
-        if (s.toReviewCount > 0) item { ReviewBanner(s.toReviewCount, onOpenReview) }
+        if (s.toReviewCount > 0) item { Box(Modifier.coachTarget(coach, "home.review")) { ReviewBanner(s.toReviewCount, onOpenReview) } }
         // The balance in a bank SMS fell by more than the recorded spends: money left with no message.
         if (gaps.isNotEmpty()) item {
             SectionCard {
@@ -201,14 +203,16 @@ fun HomeScreen(
 
 @Composable
 private fun Header(s: HomeSummary, onOpenInsights: () -> Unit, onOpenSettings: () -> Unit) {
+    val coach = com.chamansahu.kuberlekh.ui.tour.LocalCoachTargets.current
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f).clickable(onClick = onOpenInsights)) {
+            Column(Modifier.weight(1f).coachTarget(coach, "home.total").clickable(onClick = onOpenInsights)) {
                 Text(s.monthLabel, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(s.total.format(), style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.ExtraBold)
             }
             Box(
                 Modifier
+                    .coachTarget(coach, "home.me")
                     .size(36.dp)
                     .background(MaterialTheme.colorScheme.onBackground, CircleShape)
                     .clickable(onClickLabel = "Open settings", onClick = onOpenSettings),

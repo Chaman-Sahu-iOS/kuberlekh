@@ -4,6 +4,8 @@ import KuberLekhCore
 /// Month total, daily bars, cards that need you, top categories and recent entries.
 struct HomeView: View {
     @EnvironmentObject private var model: AppModel
+    @EnvironmentObject private var coach: CoachTargets
+    @AppStorage("welcomeSeen") private var welcomeSeen = false
     @AppStorage("reminderOn") private var reminderOn = false
     @AppStorage("reminderSuggestDismissed") private var suggestDismissed = false
     @AppStorage("smsSetupCardDismissed") private var smsCardDismissed = false
@@ -13,9 +15,9 @@ struct HomeView: View {
             if let s = model.home {
                 LazyVStack(alignment: .leading, spacing: 12) {
                     header(s)
-                    DailyBars(bars: s.bars.map { $0.doubleValue })
-                    TipCard(.home)
-                    if s.toReviewCount > 0 { reviewBanner(Int(s.toReviewCount)) }
+                    DailyBars(bars: s.bars.map { $0.doubleValue }).coachTarget("home.bars", coach)
+                    if welcomeSeen { TipCard(.home) }
+                    if s.toReviewCount > 0 { reviewBanner(Int(s.toReviewCount)).coachTarget("home.review", coach) }
                     if !s.gaps.isEmpty { gaps(s) }
                     if !s.refunds.isEmpty { refunds(s) }
                     if let nudge = s.backupNudge {
@@ -75,6 +77,7 @@ struct HomeView: View {
                     }
                 }
                 .buttonStyle(.plain)
+                .coachTarget("home.total", coach)
                 Spacer()
                 Button { model.showSettings = true } label: {
                     Text("Me").font(.caption.weight(.semibold))
@@ -83,6 +86,7 @@ struct HomeView: View {
                         .background(Color.primary, in: Circle())
                 }
                 .accessibilityLabel("Open settings")
+                .coachTarget("home.me", coach)
             }
             HStack(spacing: 8) {
                 let chip = s.compareGood ? Theme.good : Theme.bad

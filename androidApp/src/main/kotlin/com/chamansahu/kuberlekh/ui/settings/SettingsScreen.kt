@@ -370,7 +370,7 @@ fun SettingsScreen(state: AppState, contentPadding: PaddingValues, onBack: () ->
         item {
             SectionCard {
                 Text("App tour", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                Text("See the welcome pages and the tip on each screen again.",
+                Text("See the guided tour on Home and the tip on each screen again.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedButton(onClick = { state.replayTour(); onBack() }) { Text("Show the app tour again") }
             }

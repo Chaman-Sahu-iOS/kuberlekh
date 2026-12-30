@@ -76,6 +76,9 @@ Working rules: security at every step (`docs/SECURITY.md`); no permission before
 
 ## Log (newest first)
 
+### 30 Dec 2026 (app tour with bubbles on Home)
+- Chaman found two walkthroughs in a row (first-run setup, then full-screen welcome pages) and asked for an in-app tutorial with bubble messages once Home is reached. The welcome pages are no longer shown. Instead, on first reaching Home (and from Settings → "Show the app tour again") the screen dims and a bubble points at each part in turn: month total, daily bars, To review (if shown), Activity / Add / Insights tabs, and "Me". Next, Skip, or tap anywhere. Same steps and words on Android (`ui/tour/CoachTour.kt`, targets marked with `Modifier.coachTarget`) and iPhone (`CoachTour.swift`; tab bar positions worked out from the screen size). The Home tip card is skipped after the tour (same message); other screens keep their one-time tips. First-run setup (SMS access, names) is unchanged.
+
 ### 30 Dec 2026 (analytics and logs, on the phone only)
 - Chaman chose on-device analytics now, Firebase later behind an opt-in switch (needs INTERNET permission, privacy policy and Data safety changes).
 - Shared `core/log/LogBook` (events: time, level, feature, name, non-personal detail; newest 5000 kept; saved as `events.log` in app-private storage) and `LogReport` (usage per feature, capture health per sender with "not recognised" warnings, log rows filtered by level / feature / period / text, plain-text export). `ExpenseEngine.log` records every capture result and every user action; the apps record app start, database opened / kept aside / recovered, backups (saved, restored, automatic, paused, failed), CSV export, settings changes and screens opened.
