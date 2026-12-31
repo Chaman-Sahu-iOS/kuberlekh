@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only the split update file is ever shared (cache/split/, encrypted for one friend's phone). -->
+<paths>
+    <cache-path name="split" path="split/" />
+</paths>

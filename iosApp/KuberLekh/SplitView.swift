@@ -1,5 +1,6 @@
 import SwiftUI
 import KuberLekhCore
+import CoreImage.CIFilterBuiltins
 
 /// Opens a person's page inside the Split tab (transaction ids are plain Strings).
 struct PersonRef: Hashable { let id: String }
@@ -29,6 +30,11 @@ struct SplitView: View {
         .sheet(isPresented: $paidForMe) {
             PaidForMeSheet(people: data?.people ?? []).environmentObject(model)
         }
+        // The only split file picker: two importers in one screen stack can clash, so the person page
+        // asks for this one (model.splitImportRequested) instead of having its own.
+        .fileImporter(isPresented: $model.splitImportRequested, allowedContentTypes: [.item]) { result in
+            if case .success(let url) = result { model.importSplitUpdate(url) }
+        }
     }
 
     @ViewBuilder private func content(_ data: UiPeople) -> some View {
@@ -56,6 +62,7 @@ struct SplitView: View {
             Button { addingPerson = true } label: { Label("Add person", systemImage: "person.badge.plus") }
             if !data.isEmpty {
                 Button { paidForMe = true } label: { Label("Someone paid for me", systemImage: "indianrupeesign.circle") }
+                Button { model.splitImportRequested = true } label: { Label("Import a friend's update", systemImage: "square.and.arrow.down") }
             }
         }
 
@@ -211,6 +218,7 @@ struct PersonView: View {
                     }
                 }
             }
+            SyncSection(d: d)
             if d.rows.isEmpty {
                 Section { Hint(text: "Nothing yet. Open a spend and tap \"Split this spend\", or use \"Someone paid for me\".") }
             } else {
@@ -523,5 +531,158 @@ private struct CheckToggle: ToggleStyle {
             }
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// Pair with this friend's phone and swap encrypted update files; no internet (same as Android).
+private struct SyncSection: View {
+    @EnvironmentObject private var model: AppModel
+    let d: UiPersonDetail
+    @State private var code: PairCode?
+    @State private var entering = false
+    @State private var confirmNewCode = false
+    @State private var shareURL: ShareItem?
+
+    var body: some View {
+        Section {
+            // Presentations sit on this one row: on a Section they'd be copied onto every row.
+            Text(d.syncText).font(.footnote).foregroundStyle(.secondary)
+                .sheet(item: $code) { c in PairCodeSheet(name: d.person.name, code: c.code, qrText: c.qr) }
+                .alert("Pair again?", isPresented: $confirmNewCode) {
+                    Button("New code") { Task { await showCode() } }
+                    Button("Cancel", role: .cancel) {}
+                } message: { Text("\(d.person.name)'s phone will need the new code before your updates open there.") }
+                .sheet(isPresented: $entering) { EnterCodeSheet(d: d).environmentObject(model) }
+                .sheet(item: $shareURL) { ShareSheet(items: [$0.url]) }
+            if !d.paired {
+                Hint(text: "No internet needed. Pair once: one phone shows a code, the other types it on your name. Then send each other an update file with AirDrop, WhatsApp or Quick Share; only \(d.person.name)'s phone can open it.")
+                Button("Show my code") { Task { await showCode() } }
+                Button("Enter their code") { entering = true }
+            } else {
+                Button { Task { await send() } } label: { Label("Send update", systemImage: "square.and.arrow.up") }
+                Button { model.splitImportRequested = true } label: { Label("Import update", systemImage: "square.and.arrow.down") }
+                Button("Pair again") { confirmNewCode = true }
+                Button("Stop syncing", role: .destructive) {
+                    let pid = d.person.id
+                    model.perform { $0.split.unpair(personId: pid) }
+                }
+            }
+        } header: { Text("Sync with \(d.person.name)'s phone") }
+    }
+
+    private func showCode() async {
+        let c = await model.splitPairCode(d.person.id)
+        guard !c.isEmpty else { return }
+        let qr = await model.read { $0.split.pairQrText(code: c) } ?? c
+        code = PairCode(code: c, qr: qr)
+    }
+
+    private func send() async {
+        if let url = await model.splitUpdateFile(d.person.id) { shareURL = ShareItem(url: url) }
+    }
+}
+
+private struct ShareItem: Identifiable {
+    let url: URL
+    var id: String { url.path }
+}
+
+/// The system share sheet for a file (AirDrop, WhatsApp, Files…).
+private struct ShareSheet: UIViewControllerRepresentable {
+    let items: [Any]
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: items, applicationActivities: nil)
+    }
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
+}
+
+/// Type the code shown on the friend's phone.
+private struct EnterCodeSheet: View {
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+    let d: UiPersonDetail
+    @State private var code = ""
+    @State private var problem = ""
+    @State private var scanning = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("20 letters and numbers", text: $code)
+                        .textInputAutocapitalization(.characters)
+                        .autocorrectionDisabled()
+                        .font(.body.monospaced())
+                        .onChange(of: code) { _, v in if v.count > 60 { code = String(v.prefix(60)) }; problem = "" }
+                    if !problem.isEmpty { Hint(text: problem, color: Theme.bad) }
+                } footer: { Text("Open \(d.person.name)'s KuberLekh → Split → your name → Show my code.") }
+                Section {
+                    Button { scanning = true } label: { Label("Scan QR code", systemImage: "qrcode.viewfinder") }
+                }
+            }
+            .sheet(isPresented: $scanning) {
+                QRScannerSheet { text in
+                    scanning = false
+                    code = text
+                    Task { await pair() }
+                }
+            }
+            .navigationTitle("Code from \(d.person.name)")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Pair") { Task { await pair() } } }
+            }
+        }
+        .presentationDetents([.medium])
+    }
+
+    private func pair() async {
+        let p = await model.splitEnterCode(d.person.id, code)
+        if p.isEmpty { dismiss() } else { problem = p }
+    }
+}
+
+private struct PairCode: Identifiable {
+    let code: String
+    let qr: String
+    var id: String { code }
+}
+
+/// The pairing code: a QR code to scan and the same code as text.
+private struct PairCodeSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let name: String
+    let code: String
+    let qrText: String
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 18) {
+                if let image = Self.qrImage(qrText) {
+                    Image(uiImage: image).interpolation(.none).resizable().scaledToFit()
+                        .frame(width: 240, height: 240)
+                        .accessibilityLabel("Pairing QR code")
+                }
+                Text(code).font(.title2.monospaced().weight(.bold)).textSelection(.enabled)
+                Text("On \(name)'s phone: KuberLekh → Split → your name → Enter their code → Scan QR code (or type it). Show it in person; anyone with this code can open your updates.")
+                    .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                Spacer()
+            }
+            .padding(24)
+            .navigationTitle("Your pairing code")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+        }
+    }
+
+    /// Drawn on the phone with Core Image; nothing leaves it.
+    static func qrImage(_ text: String) -> UIImage? {
+        let filter = CIFilter.qrCodeGenerator()
+        filter.message = Data(text.utf8)
+        filter.correctionLevel = "M"
+        guard let output = filter.outputImage?.transformed(by: CGAffineTransform(scaleX: 10, y: 10)),
+              let cg = CIContext().createCGImage(output, from: output.extent) else { return nil }
+        return UIImage(cgImage: cg)
     }
 }

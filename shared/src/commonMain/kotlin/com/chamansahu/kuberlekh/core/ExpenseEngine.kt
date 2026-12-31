@@ -34,6 +34,7 @@ import com.chamansahu.kuberlekh.core.split.PersonBalance
 import com.chamansahu.kuberlekh.core.split.SplitMath
 import com.chamansahu.kuberlekh.core.split.SplitProblem
 import com.chamansahu.kuberlekh.core.split.SplitStore
+import com.chamansahu.kuberlekh.core.split.SplitSync
 import com.chamansahu.kuberlekh.core.templates.BundledTemplates
 import kotlin.uuid.Uuid
 
@@ -637,7 +638,7 @@ class ExpenseEngine(
         val manual = SourceType.MANUAL in t.sourceTypes
         val othersShare = sharesOf(id).sumOf { it.amount.paise }
         val newAmount = e.amount?.takeIf { manual && it.paise > 0 && it.paise >= othersShare }
-        val owed = duesFor(id).firstOrNull { it.kind == DueKind.OWE }
+        val owed = duesFor(id).firstOrNull { it.kind == DueKind.OWE && it.origin == null }
         if (newAmount != null && owed != null && newAmount.paise != -owed.amount.paise) {
             splits.putDue(owed.copy(removedAtMillis = removedMark(t)))
             splits.putDue(owed.copy(id = ids.next(), amount = Money(-newAmount.paise)))
@@ -966,7 +967,7 @@ class ExpenseEngine(
     /** Removes one row (a mistaken settle-up). Split shares are changed from the spend instead. */
     fun removeDue(dueId: String, nowMillis: Long): Boolean {
         val d = splits.dues().firstOrNull { it.id == dueId && it.active } ?: return false
-        if (d.kind != DueKind.SETTLE) return false
+        if (d.kind != DueKind.SETTLE || d.origin != null) return false // a friend's row changes only on their phone
         log?.info(com.chamansahu.kuberlekh.core.log.Feature.SPLIT, "settle_removed")
         splits.putDue(d.copy(removedAtMillis = nowMillis))
         d.txnId?.let { id -> update(id) { it.copy(splitId = null, kind = if (it.direction == Direction.CREDIT) TxnKind.INCOME else TxnKind.SPEND) } }
@@ -1053,6 +1054,138 @@ class ExpenseEngine(
         return (listOf("Hi ${p.name}, our hisaab:") + lines + listOf("", bottom, "— sent from KuberLekh")).joinToString("\n")
     }
 
+    // ---------------- Sync with a friend's phone, no internet (split/SplitSync.kt) ----------------
+
+    /** This phone's id for split sync. */
+    fun splitDeviceId(): String = splits.deviceId()
+
+    /**
+     * Pairing, step 1 on this phone: a new code to show. The friend types it on their phone, on your
+     * name. Replaces any earlier pairing with this person. Null if the person doesn't exist.
+     */
+    fun startPairing(personId: String, crypto: com.chamansahu.kuberlekh.core.backup.BackupCrypto): String? {
+        val p = splits.people().firstOrNull { it.id == personId } ?: return null
+        val code = SplitSync.newCode(crypto)
+        val key = SplitSync.keyFromCode(code, crypto) ?: return null
+        splits.putPerson(p.copy(pairKey = key, peerDevice = null))
+        log?.info(com.chamansahu.kuberlekh.core.log.Feature.SPLIT, "pair_code_shown")
+        return code
+    }
+
+    /** Pairing on the other phone: the code the friend's phone shows. Returns a problem to show, or null. */
+    fun enterPairCode(personId: String, typed: String, crypto: com.chamansahu.kuberlekh.core.backup.BackupCrypto): String? {
+        val p = splits.people().firstOrNull { it.id == personId } ?: return "This person was removed."
+        val key = SplitSync.keyFromCode(typed, crypto) ?: return "That code doesn't look right. It has 20 letters and numbers."
+        splits.putPerson(p.copy(pairKey = key, peerDevice = null))
+        log?.info(com.chamansahu.kuberlekh.core.log.Feature.SPLIT, "pair_code_entered")
+        return null
+    }
+
+    /** Stops syncing with this person's phone. Their rows already imported stay. */
+    fun unpair(personId: String) {
+        val p = splits.people().firstOrNull { it.id == personId } ?: return
+        log?.info(com.chamansahu.kuberlekh.core.log.Feature.SPLIT, "unpaired")
+        splits.putPerson(p.copy(pairKey = null, peerDevice = null))
+    }
+
+    /**
+     * The encrypted update file for a paired friend: every row written on this phone for them (removed
+     * ones too, so their phone removes them). Labels are payee names only. Null if not paired.
+     */
+    fun exportSplitFile(personId: String, crypto: com.chamansahu.kuberlekh.core.backup.BackupCrypto, nowMillis: Long): ByteArray? {
+        val p = splits.people().firstOrNull { it.id == personId } ?: return null
+        val key = p.pairKey ?: return null
+        val rows = splits.dues().filter { it.personId == personId && it.origin == null }.map { d ->
+            SplitSync.SentRow(
+                id = d.id, amount = d.amount, kind = d.kind,
+                label = d.txnId?.let(store::get)?.merchant ?: d.note,
+                atMillis = d.atMillis, removedAtMillis = d.removedAtMillis,
+            )
+        }
+        log?.info(com.chamansahu.kuberlekh.core.log.Feature.SPLIT, "update_sent", "rows=${rows.size}")
+        return SplitSync.seal(SplitSync.Payload(splits.deviceId(), p.peerDevice, nowMillis, rows), key, crypto)
+    }
+
+    /** What importing a friend's update did. [problem] is set (and nothing changed) when it couldn't be read. */
+    data class SplitImport(
+        val problem: String? = null,
+        val personId: String? = null,
+        val personName: String = "",
+        /** New rows from them. */
+        val added: Int = 0,
+        /** Spends added to your expenses for shares they split with you. */
+        val spendsAdded: Int = 0,
+        /** Rows you had already written yourself (same payment), kept once. */
+        val matched: Int = 0,
+        /** Rows they undid or changed. */
+        val removed: Int = 0,
+    )
+
+    /** Imports a friend's `.klsplit` update. Safe to repeat: rows are matched by id. */
+    fun importSplitFile(bytes: ByteArray, crypto: com.chamansahu.kuberlekh.core.backup.BackupCrypto, nowMillis: Long): SplitImport {
+        if (bytes.size > SplitSync.MAX_BYTES) return SplitImport("This file is too large to be a KuberLekh update.")
+        val from = SplitSync.sender(bytes) ?: return SplitImport("This isn't a KuberLekh split update.")
+        if (from == splits.deviceId()) return SplitImport("This is your own update. Send it to your friend; import theirs here.")
+        val candidates = splits.people().filter { it.paired && (it.peerDevice == from || it.peerDevice == null) }
+            .sortedByDescending { it.peerDevice == from }
+        var person: Person? = null
+        var payload: SplitSync.Payload? = null
+        for (c in candidates) {
+            payload = SplitSync.open(bytes, c.pairKey!!, crypto)
+            if (payload != null) { person = c; break }
+        }
+        if (person == null || payload == null) {
+            log?.warn(com.chamansahu.kuberlekh.core.log.Feature.SPLIT, "update_unknown_sender")
+            if (candidates.any { it.peerDevice == from }) return SplitImport("This update is damaged or was changed. Ask for a new one.")
+            return SplitImport("This update is from a phone you haven't paired with. Pair first: open their name → Sync with their phone.")
+        }
+        if (payload.to != null && payload.to != splits.deviceId()) return SplitImport("This update was made for another phone.")
+
+        val all = splits.dues().associateBy { it.id }.toMutableMap()
+        val twinned = all.values.mapNotNullTo(HashSet()) { it.twinOf }
+        var added = 0; var spends = 0; var matched = 0; var removed = 0
+        for (r in payload.rows) {
+            val existing = all[r.id]
+            if (existing != null) {
+                // Only rows that came from this friend can change; an id clash with anything else is ignored.
+                if (existing.origin != from || existing.personId != person.id) continue
+                if (r.removedAtMillis != null && existing.active) {
+                    splits.putDue(existing.copy(removedAtMillis = r.removedAtMillis))
+                    if (existing.kind == DueKind.OWE) existing.txnId?.let(store::delete) // the spend this row added
+                    removed++
+                }
+                continue
+            }
+            val due = Due(
+                id = r.id, personId = person.id, amount = Money(-r.amount.paise), kind = SplitSync.mirror(r.kind),
+                txnId = null, note = r.label, atMillis = r.atMillis, removedAtMillis = r.removedAtMillis, origin = from,
+            )
+            if (due.removedAtMillis != null) { splits.putDue(due); all[due.id] = due; continue } // history only
+            val twin = SplitSync.twinOf(due, all.values.toList(), twinned)
+            if (twin != null) {
+                val kept = due.copy(removedAtMillis = nowMillis, twinOf = twin.id)
+                splits.putDue(kept); all[kept.id] = kept
+                twinned += twin.id
+                matched++
+                continue
+            }
+            // They paid and split it with you: your share is your spend, added to your expenses.
+            val spend = if (due.kind == DueKind.OWE) {
+                spends++
+                addManual(
+                    Money(-due.amount.paise), r.label?.takeIf { it.isNotBlank() } ?: "Split with ${person.name}",
+                    PaymentMode.UNKNOWN, r.atMillis, note = "Split by ${person.name}",
+                )
+            } else null
+            val saved = due.copy(txnId = spend?.id)
+            splits.putDue(saved); all[saved.id] = saved
+            added++
+        }
+        splits.putPerson(person.copy(peerDevice = from, syncedAtMillis = nowMillis))
+        log?.info(com.chamansahu.kuberlekh.core.log.Feature.SPLIT, "update_imported", "added=$added matched=$matched removed=$removed")
+        return SplitImport(null, person.id, person.name, added, spends, matched, removed)
+    }
+
     /** Due rows hidden by the last [delete] of each transaction, for [undoDelete]. In memory only. */
     private val hiddenWithDeleted = HashMap<String, List<Due>>()
 
@@ -1071,6 +1204,7 @@ class ExpenseEngine(
         people = splits.people(),
         dues = splits.dues(),
         dismissedSettles = splits.dismissed().toList(),
+        splitDevice = splits.deviceId(),
     )
 
     /**
@@ -1085,6 +1219,7 @@ class ExpenseEngine(
         store.addDeletedEvents(d.deletedEventIds)
         rules.replaceAll(d.categoryRules, d.payeeNames, d.customCategories)
         splits.replaceAll(d.people, d.dues, d.dismissedSettles)
+        d.splitDevice?.let(splits::setDeviceId)
         hiddenWithDeleted.clear()
         CategoryCatalog.setCustom(rules.customCategories())
         setOwnerNames(d.ownerNames)

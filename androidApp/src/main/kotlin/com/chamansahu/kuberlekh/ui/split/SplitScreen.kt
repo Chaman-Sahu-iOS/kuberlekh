@@ -62,6 +62,9 @@ fun SplitScreen(state: AppState, contentPadding: PaddingValues, onOpenTxn: (Stri
         state.addPerson(name).isNotEmpty()
     }
     if (paidForMe) PaidForMeDialog(state, data.people, onDismiss = { paidForMe = false })
+    val importUpdate = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+    ) { uri -> if (uri != null) state.importSplitUpdate(uri) }
 
     Column(
         Modifier.fillMaxSize().padding(contentPadding).verticalScroll(rememberScrollState()).padding(16.dp),
@@ -92,6 +95,7 @@ fun SplitScreen(state: AppState, contentPadding: PaddingValues, onOpenTxn: (Stri
             Button(onClick = { addPerson = true }) { Text("Add person") }
             if (!data.isEmpty) OutlinedButton(onClick = { paidForMe = true }) { Text("Someone paid for me") }
         }
+        if (!data.isEmpty) TextButton(onClick = { importUpdate.launch(arrayOf("*/*")) }) { Text("Import a friend's update") }
 
         if (data.isEmpty) {
             SectionCard {
@@ -215,6 +219,7 @@ private fun PersonScreen(state: AppState, id: String, contentPadding: PaddingVal
                 }) { Text("Send summary") }
             }
         }
+        SyncCard(state, d)
         if (d.rows.isEmpty()) {
             Text(
                 "Nothing yet. Open a spend and tap \"Split this spend\", or use \"Someone paid for me\".",
@@ -235,6 +240,57 @@ private fun PersonScreen(state: AppState, id: String, contentPadding: PaddingVal
                     Text(r.amount, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold, color = toneColor(r.tone))
                     if (r.canRemove) TextButton(onClick = { state.removeSplitRow(r.id) }) { Text("Remove") }
                 }
+            }
+        }
+    }
+}
+
+/** Pair with this friend's phone and swap encrypted update files; no internet. */
+@Composable
+private fun SyncCard(state: AppState, d: com.chamansahu.kuberlekh.core.app.UiPersonDetail) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val name = d.person.name
+    var code by remember { mutableStateOf<String?>(null) }
+    var entering by remember { mutableStateOf(false) }
+    var confirmNewCode by remember { mutableStateOf(false) }
+    val importUpdate = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+    ) { uri -> if (uri != null) state.importSplitUpdate(uri) }
+
+    code?.let { PairCodeDialog(state, name, it, onDismiss = { code = null }) }
+    if (entering) EnterCodeDialog(state, d.person.id, name, onDismiss = { entering = false })
+    if (confirmNewCode) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { confirmNewCode = false },
+        title = { Text("Pair again?") },
+        text = { Text("$name's phone will need the new code before your updates open there.") },
+        confirmButton = { TextButton(onClick = { confirmNewCode = false; code = state.pairCode(d.person.id) }) { Text("New code") } },
+        dismissButton = { TextButton(onClick = { confirmNewCode = false }) { Text("Cancel") } },
+    )
+
+    SectionCard {
+        Text("Sync with $name's phone", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+        Text(d.syncText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (!d.paired) {
+            Text(
+                "No internet needed. Pair once: one phone shows a code, the other types it on your name. " +
+                    "Then send each other an update file with Quick Share, WhatsApp or Bluetooth; only $name's phone can open it.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { code = state.pairCode(d.person.id) }) { Text("Show my code") }
+                OutlinedButton(onClick = { entering = true }) { Text("Enter their code") }
+            }
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = {
+                    val send = state.splitUpdateIntent(d.person.id, name)
+                    if (send != null) context.startActivity(send)
+                }) { Text("Send update") }
+                OutlinedButton(onClick = { importUpdate.launch(arrayOf("*/*")) }) { Text("Import update") }
+            }
+            Row {
+                TextButton(onClick = { confirmNewCode = true }) { Text("Pair again") }
+                TextButton(onClick = { state.unpair(d.person.id) }) { Text("Stop syncing", color = MaterialTheme.colorScheme.error) }
             }
         }
     }

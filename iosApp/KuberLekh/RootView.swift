@@ -27,10 +27,12 @@ struct RootView: View {
         .blur(radius: scenePhase == .active ? 0 : 24)
         .onChange(of: scenePhase) { _, phase in
             lock.scene(phase)
-            if phase == .active { model.retryOpenIfNeeded() }
+            if phase == .active { model.retryOpenIfNeeded(); model.autoBackupIfDue() }
         }
         // Which screens are used (analytics, on this phone only).
         .onChange(of: model.tab) { _, t in model.log("screen", "\(t)") }
+        // Daily automatic backup also runs once the data has opened after launch.
+        .onChange(of: model.ready) { _, ready in if ready { model.autoBackupIfDue() } }
         .onChange(of: model.showSettings) { _, open in if open { model.log("screen", "settings") } }
         // The daily reminder was tapped: open Add.
         .onReceive(NotificationCenter.default.publisher(for: Reminders.openAdd)) { _ in

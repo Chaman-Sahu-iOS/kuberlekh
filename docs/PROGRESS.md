@@ -39,9 +39,9 @@ Update it at the end of every working session (newest entry on top of the log).
 3. **iPhone:** plan is in the Claude Doc "KuberLekh iPhone build plan" (https://claude.ai/artifact/Y4XJDjCV3yHTwGfx1KsH4T); first agree the capture flow with Chaman (Shortcuts "Message" automation for bank SMS as the backbone; notifications only for money received; what the user sets up; limits vs Android), then build SwiftUI screens on the shared core (iOS SQLCipher/Data Protection driver, CommonCrypto/CryptoKit for the same backup format).
 4. **Phase 2 (Split):** a friend paying back their share should lower "your share" of that bill (user links it), not offset total spending.
 =======
-| Shared KMP core (filter, parser, matcher, enricher, categorizer, learning, self-transfer, insights, search, backup, money roles, balance gaps, statement import, display layer `core/app`, analytics `core/log`, split with friends `core/split`) | Done, **202 core tests** passing |
+| Shared KMP core (filter, parser, matcher, enricher, categorizer, learning, self-transfer, insights, search, backup, money roles, balance gaps, statement import, display layer `core/app`, analytics `core/log`, split with friends `core/split`) | Done, **209 core tests** passing |
 | Parser templates (`parser-templates/v1/templates.json`) | 110 templates (103 verified on real SMS; 30 merchant `enrich`) + 48 ignore rules |
-| Encrypted storage (SQLDelight + SQLCipher) | Android (Keystore-wrapped key) and iPhone (Keychain key, this device only); schema **v9** (v9: split tables). **Never deleted on an open error**: kept aside and recovered later |
+| Encrypted storage (SQLDelight + SQLCipher) | Android (Keystore-wrapped key) and iPhone (Keychain key, this device only); schema **v10** (v9 split tables, v10 split sync). **Never deleted on an open error**: kept aside and recovered later |
 | Capture | Android: bank SMS (6-month import + live), optional payment-app notifications and bank email alerts. iPhone: "Log bank message" Shortcuts action (Rs / INR / ₹ automations) with guided setup and "Did it work?" check. Both: bank statement import (CSV / .xlsx) |
 | Review, categories, spending rules | As before: ask only when unsure, learn per payee/payer; only spends count, only shop refunds reduce them; Money in kept separate |
 | Screens (both apps) | Home, Activity (review, search + filters), Add, transaction page, Insights (trend, pace, day by day, donut, payees, methods, Money in), Split (people, split a spend, settle-up, send summary), Settings, Analytics & logs, bubble tour on Home |
@@ -50,7 +50,8 @@ Update it at the end of every working session (newest entry on top of the log).
 | Builds | Android release (everyday) and "KuberLekh Dev" (`.debug`, testing) install side by side; Firebase App Distribution for friends (Play Protect blocks SMS apps sideloaded in India). iPhone via Xcode + XcodeGen (close Xcode before `xcodegen generate`; JDK 21) |
 | App icon | Ledger + ₹ written by a pen; Android adaptive + themed, iPhone AppIcon |
 | Split with friends | **Offline, built 31 Dec** (branch `feature/offline-split`, needs device testing): split any spend (equal or exact), your share counts in totals, "Someone paid for me", settle by hand or by a matching UPI payment (always asked), text summary via share sheet, Undo, in backups |
-| Backend / sync / Account Aggregator / email capture | Not started. Next for split: phone-to-phone sync with no internet (QR pairing + encrypted file via Quick Share / AirDrop / WhatsApp). Internet features (group sync, email, AA) only in a later opt-in version |
+| Split sync between phones (no internet) | **Built 31 Dec** (branch `feature/split-sync`, needs two-phone testing): 20-character pairing code, encrypted `.klsplit` update sent via Quick Share / AirDrop / WhatsApp, merge by id, same payment on both phones kept once |
+| Backend / Account Aggregator / email capture | Not started. Internet features (group sync, email, AA) only in a later opt-in version |
 
 ## Next steps (in order)
 
@@ -58,7 +59,7 @@ Update it at the end of every working session (newest entry on top of the log).
 2. **Android:** install the release build for everyday use, restore a backup / Import last 6 months, turn on Automatic daily backup.
 3. Check Analytics & logs → Capture after a few days: any sender with "not recognised" needs a template.
 4. iPhone automatic backup (same as Android), then polish (accessibility, Dynamic Type).
-5. **Split:** test on both phones (split, settle from a UPI credit, summary, backup + restore). Then QR pairing + encrypted `.klsplit` file to sync with a friend's phone.
+5. **Split:** test on both phones (split, settle from a UPI credit, summary, backup + restore), then sync between an Android and an iPhone: pair, send updates both ways, settle in cash on both, undo a split.
 6. **Play Console** (account created 31 Dec, personal): internal test first; closed test with 12+ testers for 14 days before production; privacy policy URL, Data safety, SMS Permissions Declaration ("SMS-based money management").
 >>>>>>> Stashed changes
 
@@ -99,6 +100,18 @@ adb pair <ip>:<pair-port>   &&   adb connect <ip>:<connect-port>
 Working rules: security at every step (`docs/SECURITY.md`); no permission before its feature; all money logic in `shared/` (never in UI code); amounts are integer paise; templates are JSON data, regenerate the Kotlin copy with `tools/gen_bundled_templates.py` after edits.
 
 ## Log (newest first)
+
+### 31 Dec 2026 (QR pairing, one import button on iPhone, iPhone daily backup, Play Store kit)
+- **QR pairing:** the code screen shows a QR (`KUBERLEKH-PAIR:<code>`); "Scan QR code" on the other phone. Android: ZXing draws and reads, CameraX shows the camera (CAMERA asked only on Scan); iPhone: Core Image + AVFoundation (`QRScanner.swift`, camera text in `project.yml`). Google's code scanner was rejected because ML Kit sends usage data to Google. Manifest now removes INTERNET even if a library adds it.
+- **iPhone:** one split file picker (Split tab), the person page asks for it (`model.splitImportRequested`).
+- **iPhone automatic daily backup** (`AutoBackup.swift`): Settings toggle → pick a folder → password (Keychain); runs when the app comes to the front, two files take turns, never replaces a much bigger backup, "Back up now".
+- **Play Store kit** `docs/play/`: privacy policy (md + html to host), Data safety answers ("No data collected"), SMS declaration text + video plan, store listing (name must be ≤30 chars: "KuberLekh: Expense Tracker"). Fill in [APP EMAIL].
+
+### 31 Dec 2026 (split sync between two phones, no internet)
+- `split/SplitSync.kt`: pairing code (20 chars Crockford base32, 100 bits) → AES-256 key (PBKDF2 200k); `.klsplit` file `KLSP | v1 | sender id | IV | AES-GCM` with header as AAD; rows mirrored on import (their share = your "they paid for you"), merged by id, old/repeated files change nothing, same payment on both phones kept once (`twin_of`, same kind + amount within 3 days).
+- Engine: `startPairing`, `enterPairCode`, `unpair`, `exportSplitFile`, `importSplitFile`; a friend's split adds your share as a manual spend ("Split by <name>"); a friend's rows are read-only here. Schema v10 (`9.sqm`: pair key, friend's phone, synced time, row origin, twin, `split_meta` device id); in backups.
+- Screens: person page "Sync with <name>'s phone" (Show my code / Enter their code, Send update, Import update, Pair again, Stop syncing); Split tab "Import a friend's update". Android shares through a FileProvider (`cache/split/` only); iPhone through the share sheet.
+- 209 core tests pass (7 new in `SplitSyncTest`), SQLite round trip covers the new columns.
 
 ### 31 Dec 2026 (split with friends, offline)
 - `core/split`: people, add-only hisaab rows (`Due`: SHARE / OWE / SETTLE, `removedAt` instead of delete, so history is safe and two phones can merge later). Schema v9 (`Split.sq`, `8.sqm`), `SqlSplitStore`, in backups (optional fields).

@@ -96,3 +96,29 @@ and every phase ends with a security gate. If a change can't meet a rule here, s
 - Split is never a reason to read SMS (Play policy): it only uses transactions already captured.
 - In backups (optional new fields, older versions ignore them) and removed by "Delete all data".
 - Analytics log only events (`split_saved people=2`, `settled by=payment`); never names or amounts.
+
+## Split sync between two phones, no internet (31 Dec 2026)
+- Still no INTERNET permission. Pairing: one phone shows a 20-character code (100 random bits, Crockford
+  base32), the friend types it; both derive the same AES-256 key (PBKDF2-HMAC-SHA256, 200k rounds). The key
+  is stored only in the encrypted database (and the password-locked backup). Show the code in person.
+- Update file `.klsplit` = `"KLSP" | version | sender id | IV | AES-256-GCM`; the header is the AAD. Contents:
+  your rows for that friend (id, amount, kind, payee name, date, removed). No account numbers, references,
+  bank names, notes or other people's rows.
+- The app hands the file to an app the user picks (FileProvider, `cache/split/` only, read-only grant per
+  share; iPhone share sheet from a temporary file with complete file protection).
+- Import is all-or-nothing on errors (wrong file, own file, unpaired sender, changed file: nothing changes).
+  Rows merge by id, so a repeated or old file changes nothing; a friend's rows can only be removed by their
+  own update, never edited here; a friend can't overwrite rows written on this phone (id clash is ignored).
+- Same payment written on both phones (same kind, amount, within 3 days) is kept once (`twin_of`).
+- A friend's split of a spend they paid adds your share to your expenses as a manual spend with the note
+  "Split by <name>"; you can delete it.
+
+## QR pairing and iPhone daily backup (31 Dec 2026)
+- Pairing QR holds `KUBERLEKH-PAIR:<code>` only; any other QR (UPI, links) is refused. Drawn on the phone
+  (ZXing on Android, Core Image on iPhone).
+- Scanning: CameraX + ZXing on Android, AVFoundation on iPhone; frames are decoded in memory and never kept.
+  CAMERA is asked for only when the user taps Scan. Google's code scanner / ML Kit is not used: it sends
+  usage data to Google. The manifest removes `INTERNET` even if a library adds it (`tools:node="remove"`).
+- iPhone automatic daily backup: same `.klbackup` format; password in the Keychain (this device only),
+  folder as a security-scoped bookmark; two files take turns; never replaces a backup with far fewer
+  entries; never runs while the data couldn't be opened.

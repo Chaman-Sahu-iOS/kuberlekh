@@ -1,6 +1,7 @@
 package com.chamansahu.kuberlekh.core.app
 
 import com.chamansahu.kuberlekh.core.ExpenseEngine
+import com.chamansahu.kuberlekh.core.backup.BackupCrypto
 import com.chamansahu.kuberlekh.core.entry.AmountKeypad
 import com.chamansahu.kuberlekh.core.model.Money
 import com.chamansahu.kuberlekh.core.split.DueKind
@@ -67,6 +68,10 @@ data class UiPersonDetail(
     /** True: they owe you, so settling means they paid you. */
     val theyOwe: Boolean,
     val canRemovePerson: Boolean,
+    /** Paired with this friend's phone for sync (pairing code done). */
+    val paired: Boolean,
+    /** "Not paired yet", "Paired · waiting for Rahul's first update", "Paired · last update from Rahul: Tue, 22 Dec". */
+    val syncText: String,
 )
 
 /** One line in the split editor. */
@@ -152,24 +157,26 @@ class UiSplit internal constructor(private val engine: ExpenseEngine, private va
     fun person(id: String): UiPersonDetail? {
         val b = engine.person(id) ?: return null
         val byId = engine.transactions().associateBy { it.id }
+        val name = b.person.name
         val rows = engine.duesOf(id).map { d ->
-            val what = d.txnId?.let { byId[it] }?.merchant?.let(UiFormat::prettyMerchant)
+            val what = (d.txnId?.let { byId[it] }?.merchant ?: d.note)?.let(UiFormat::prettyMerchant)
             val sign = if (d.amount.paise > 0) "+" else "−"
+            val day = UiFormat.day(d.atMillis, ui.offsetMinutes)
             UiDueRow(
                 id = d.id,
-                day = UiFormat.day(d.atMillis, ui.offsetMinutes),
+                day = if (d.origin != null) "$day · from $name's phone" else day,
                 title = when (d.kind) {
                     DueKind.SHARE -> "${what ?: "Shared spend"} · their share"
                     DueKind.OWE -> "${what ?: "Spend"} · they paid for you"
                     DueKind.SETTLE -> {
                         val how = if (d.txnId == null) "cash" else "UPI / bank"
-                        if (d.amount.paise < 0) "${b.person.name} paid you back · $how" else "You paid ${b.person.name} back · $how"
+                        if (d.amount.paise < 0) "$name paid you back · $how" else "You paid $name back · $how"
                     }
                 },
                 amount = sign + Money(kotlin.math.abs(d.amount.paise)).format(),
                 tone = if (d.amount.paise > 0) Tone.IN else Tone.SPEND,
                 transactionId = d.txnId?.takeIf { it in byId } ?: "",
-                canRemove = d.kind == DueKind.SETTLE,
+                canRemove = d.kind == DueKind.SETTLE && d.origin == null,
             )
         }
         return UiPersonDetail(
@@ -178,6 +185,12 @@ class UiSplit internal constructor(private val engine: ExpenseEngine, private va
             settleAmountText = if (b.balance.paise == 0L) "" else AmountKeypad.fromMoney(Money(kotlin.math.abs(b.balance.paise))),
             theyOwe = b.balance.paise > 0,
             canRemovePerson = rows.isEmpty(),
+            paired = b.person.paired,
+            syncText = when {
+                !b.person.paired -> "Not paired yet"
+                b.person.syncedAtMillis == null -> "Paired · waiting for $name's first update"
+                else -> "Paired · last update from $name: ${UiFormat.day(b.person.syncedAtMillis, ui.offsetMinutes)}"
+            },
         )
     }
 
@@ -290,4 +303,48 @@ class UiSplit internal constructor(private val engine: ExpenseEngine, private va
     fun notASettle(paymentId: String) = engine.dismissSettleSuggestion(paymentId)
 
     fun removeRow(dueId: String, nowMillis: Long): Boolean = engine.removeDue(dueId, nowMillis).also { if (it) ui.say("Removed.") }
+
+    // ---------------- sync with a friend's phone (no internet) ----------------
+
+    /** Pairing on this phone: the code to show your friend ("" if the person is gone). Replaces an earlier pairing. */
+    fun pairCode(personId: String, crypto: BackupCrypto): String = engine.startPairing(personId, crypto) ?: ""
+
+    /** What the pairing QR code holds, for the code just shown ([pairCode]). */
+    fun pairQrText(code: String): String = com.chamansahu.kuberlekh.core.split.SplitSync.qrText(code)
+
+    /** Pairing on the other phone (typed or scanned): "" when paired, else the problem to show. */
+    fun enterPairCode(personId: String, code: String, crypto: BackupCrypto): String {
+        engine.enterPairCode(personId, code, crypto)?.let { return it }
+        ui.say("Paired. Now send each other an update.")
+        return ""
+    }
+
+    fun unpair(personId: String) {
+        engine.unpair(personId)
+        ui.say("Stopped syncing. Entries already here stay.")
+    }
+
+    /** The encrypted update file to send this friend (empty if not paired). */
+    fun exportFile(personId: String, crypto: BackupCrypto, nowMillis: Long): ByteArray =
+        engine.exportSplitFile(personId, crypto, nowMillis) ?: ByteArray(0)
+
+    /** Name for the update file; no names or amounts in it. */
+    fun exportFileName(nowMillis: Long): String {
+        val d = com.chamansahu.kuberlekh.core.insights.CalendarMath.localDate(nowMillis, ui.offsetMinutes)
+        return "kuberlekh-update-${d.year}-${d.month.toString().padStart(2, '0')}-${d.day.toString().padStart(2, '0')}.${com.chamansahu.kuberlekh.core.split.SplitSync.FILE_EXTENSION}"
+    }
+
+    /** Imports a friend's update file. Shows what changed; returns "" when imported, else the problem. */
+    fun importFile(bytes: ByteArray, crypto: BackupCrypto, nowMillis: Long): String {
+        val r = engine.importSplitFile(bytes, crypto, nowMillis)
+        r.problem?.let { ui.say(it); return it }
+        val parts = buildList {
+            if (r.added > 0) add(if (r.added == 1) "1 new entry" else "${r.added} new entries")
+            if (r.spendsAdded > 0) add(if (r.spendsAdded == 1) "1 spend added to your expenses" else "${r.spendsAdded} spends added to your expenses")
+            if (r.removed > 0) add("${r.removed} undone by ${r.personName}")
+            if (r.matched > 0) add(if (r.matched == 1) "1 you had already written" else "${r.matched} you had already written")
+        }
+        ui.say("Update from ${r.personName}: " + (parts.joinToString(", ").ifEmpty { "nothing new" }) + ".")
+        return ""
+    }
 }

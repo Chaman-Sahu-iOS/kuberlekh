@@ -23,6 +23,8 @@ data class BackupData(
     val people: List<com.chamansahu.kuberlekh.core.split.Person> = emptyList(),
     val dues: List<com.chamansahu.kuberlekh.core.split.Due> = emptyList(),
     val dismissedSettles: List<String> = emptyList(),
+    /** This phone's split-sync id, so a restored phone stays paired with friends. */
+    val splitDevice: String? = null,
 )
 
 /** What went wrong reading or writing a backup; [message] is shown to the user as is. */

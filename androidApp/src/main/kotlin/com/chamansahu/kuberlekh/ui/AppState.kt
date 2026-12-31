@@ -291,6 +291,56 @@ class AppState(
     fun notASettle(paymentId: String) = splitWrite { it.notASettle(paymentId) }
     fun removeSplitRow(dueId: String): Boolean = splitWrite { it.removeRow(dueId, now()) }
 
+    // Sync with a friend's phone, no internet: pairing code + encrypted update file.
+
+    /** The code to show your friend (makes a new pairing). */
+    fun pairCode(personId: String): String = splitWrite { it.pairCode(personId, AndroidBackupCrypto) }
+    /** What the pairing QR code holds for [code]. */
+    fun pairQrText(code: String): String = splitRead { it.pairQrText(code) }
+    /** "" when paired, else the problem to show. */
+    fun enterPairCode(personId: String, code: String): String = splitWrite { it.enterPairCode(personId, code, AndroidBackupCrypto) }
+    fun unpair(personId: String) = splitWrite { it.unpair(personId) }
+
+    /**
+     * The share sheet for this friend's encrypted update file, or null if not paired. The file is written
+     * to cache/split/ (older ones there are removed first) and shared read-only through FileProvider.
+     */
+    fun splitUpdateIntent(personId: String, personName: String): android.content.Intent? {
+        val bytes = host.write { uiFor(it).split.exportFile(personId, AndroidBackupCrypto, now()) }
+        if (bytes.isEmpty()) return null
+        val dir = java.io.File(context.cacheDir, "split").apply { mkdirs() }
+        dir.listFiles()?.forEach { it.delete() }
+        val file = java.io.File(dir, splitRead { it.exportFileName(now()) })
+        file.writeBytes(bytes)
+        val uri = androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".files", file)
+        val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+            type = "application/octet-stream"
+            putExtra(android.content.Intent.EXTRA_STREAM, uri)
+            clipData = android.content.ClipData.newRawUri("", uri)
+            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        return android.content.Intent.createChooser(send, "Send update to $personName")
+    }
+
+    /** Imports a friend's update file picked in Files; the snackbar says what changed (or what's wrong). */
+    fun importSplitUpdate(uri: Uri) {
+        val bytes = runCatching {
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                val buf = java.io.ByteArrayOutputStream()
+                val chunk = ByteArray(64 * 1024)
+                while (true) {
+                    val n = input.read(chunk)
+                    if (n < 0) break
+                    buf.write(chunk, 0, n)
+                    if (buf.size() > com.chamansahu.kuberlekh.core.split.SplitSync.MAX_BYTES) return@use null
+                }
+                buf.toByteArray()
+            }
+        }.getOrNull()
+        if (bytes == null) { notice = "Couldn't read that file."; return }
+        splitWrite { it.importFile(bytes, AndroidBackupCrypto, now()) }
+    }
+
     /** Id of the last "Not a spend", for Undo. */
     var lastIgnoredId by mutableStateOf<String?>(null)
         private set

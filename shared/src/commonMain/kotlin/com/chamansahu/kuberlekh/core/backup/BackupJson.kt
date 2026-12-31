@@ -50,10 +50,18 @@ object BackupJson {
         put("ownerNames", JsonArray(d.ownerNames.map { JsonPrimitive(it) }))
         put("deletedEventIds", JsonArray(d.deletedEventIds.map { JsonPrimitive(it) }))
         put("people", buildJsonArray {
-            d.people.forEach { p -> add(buildJsonObject { put("id", p.id); put("name", p.name); put("at", p.createdAtMillis) }) }
+            d.people.forEach { p ->
+                add(buildJsonObject {
+                    put("id", p.id); put("name", p.name); put("at", p.createdAtMillis)
+                    p.pairKey?.let { put("pairKey", it) }
+                    p.peerDevice?.let { put("peerDevice", it) }
+                    p.syncedAtMillis?.let { put("syncedAt", it) }
+                })
+            }
         })
         put("dues", buildJsonArray { d.dues.forEach { add(due(it)) } })
         put("dismissedSettles", JsonArray(d.dismissedSettles.map { JsonPrimitive(it) }))
+        d.splitDevice?.let { put("splitDevice", it) }
     }.toString()
 
     /** Throws [BackupException] if this isn't a backup this version understands. */
@@ -83,10 +91,16 @@ object BackupJson {
                     val o = e as? JsonObject ?: return@mapNotNull null
                     val id = o.str("id") ?: return@mapNotNull null
                     val name = o.str("name")?.let(SplitMath::cleanName)?.take(SplitMath.MAX_NAME_LENGTH)?.ifEmpty { null } ?: return@mapNotNull null
-                    Person(id, name, o["at"]?.jsonPrimitive?.longOrNull ?: 0)
+                    Person(
+                        id, name, o["at"]?.jsonPrimitive?.longOrNull ?: 0,
+                        pairKey = o.str("pairKey")?.takeIf { k -> k.length == 64 && k.all { it in "0123456789abcdef" } },
+                        peerDevice = o.str("peerDevice")?.take(64),
+                        syncedAtMillis = o["syncedAt"]?.jsonPrimitive?.longOrNull,
+                    )
                 }.distinctBy { it.id }.take(SplitMath.MAX_PEOPLE),
                 dues = root.arr("dues").mapNotNull { runCatching { due(it.jsonObject) }.getOrNull() }.distinctBy { it.id },
                 dismissedSettles = root.arr("dismissedSettles").mapNotNull { (it as? JsonPrimitive)?.contentOrNullSafe() },
+                splitDevice = root.str("splitDevice")?.take(64),
             )
         }.getOrElse { throw BackupException(BackupException.Reason.DAMAGED, "This backup file is damaged.") }
     }
@@ -150,6 +164,8 @@ object BackupJson {
         put("note", d.note)
         put("at", d.atMillis)
         d.removedAtMillis?.let { put("removedAt", it) }
+        d.origin?.let { put("origin", it) }
+        d.twinOf?.let { put("twinOf", it) }
     }
 
     private fun due(o: JsonObject) = Due(
@@ -161,6 +177,8 @@ object BackupJson {
         note = o.str("note"),
         atMillis = o["at"]!!.jsonPrimitive.longOrNull!!,
         removedAtMillis = o["removedAt"]?.jsonPrimitive?.longOrNull,
+        origin = o.str("origin"),
+        twinOf = o.str("twinOf"),
     )
 
     private fun JsonObject.str(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNullSafe()

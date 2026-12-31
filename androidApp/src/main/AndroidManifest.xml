@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!--
         SECURITY: only the permissions a shipped feature uses.
@@ -9,13 +10,22 @@
         the user grants it in Android's own settings screen; only allowlisted payment apps are read.
         POST_NOTIFICATIONS: the optional daily reminder (reminder/Reminders.kt), asked for only when
         the user turns it on. RECEIVE_BOOT_COMPLETED: put that reminder back after a restart.
-        No INTERNET permission until sync (Phase 2), so nothing can leave the phone.
+        No INTERNET permission, so nothing can leave the phone; split sync hands an encrypted file to an
+        app the user picks (FileProvider below).
     -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.READ_SMS" />
     <uses-permission android:name="android.permission.RECEIVE_SMS" />
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
+    <!--
+        CAMERA: only to scan a friend's split pairing QR code (ui/split/QrScanner.kt), asked for when the
+        user taps Scan; frames are read on the phone and never kept.
+        SECURITY: never internet, even if a library asks for it.
+    -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
 
     <application
         android:name=".KuberLekhApplication"
@@ -58,6 +68,20 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+        <!--
+            Split sync without internet: hands the encrypted update file (cache/split/ only) to the app the
+            user picks (Quick Share, WhatsApp…). Not exported; access is granted per share, read-only.
+        -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/split_share_paths" />
+        </provider>
+
         <!-- Daily reminder alarm: sent only by this app's own PendingIntent. -->
         <receiver android:name=".reminder.ReminderReceiver" android:exported="false" />
         <!-- System broadcasts after restart / app update: re-arm the reminder. -->

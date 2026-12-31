@@ -82,7 +82,16 @@ class SqlTransactionStoreTest {
         assertEquals(Money.rupees(300), again.person(rahul.id)!!.balance)
         assertEquals(Money.rupees(800), again.transactions().single().myShare)
         assertEquals(3, SqlSplitStore(driver).dues().size + SqlSplitStore(driver).dismissed().size)
+        // Sync fields (schema v10) and this phone's id survive too.
+        val store = SqlSplitStore(driver)
+        val device = store.deviceId()
+        store.putPerson(store.people().single().copy(pairKey = "ab".repeat(32), peerDevice = "friend-phone", syncedAtMillis = 5L))
+        val reread = SqlSplitStore(driver)
+        assertEquals(device, reread.deviceId())
+        assertEquals("friend-phone", reread.people().single().peerDevice)
+        assertEquals("ab".repeat(32), reread.people().single().pairKey)
         again.deleteAllData()
         assertTrue(SqlSplitStore(driver).people().isEmpty())
+        assertEquals(device, SqlSplitStore(driver).deviceId())
     }
 }

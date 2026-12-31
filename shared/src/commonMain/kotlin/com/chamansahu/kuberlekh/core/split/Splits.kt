@@ -13,7 +13,15 @@ data class Person(
     val id: String,
     val name: String,
     val createdAtMillis: Long,
-)
+    /** Shared key with this friend's phone (hex), set by pairing ([SplitSync]). Secret: encrypted database and backup only. */
+    val pairKey: String? = null,
+    /** The friend's phone, learned from their first file. */
+    val peerDevice: String? = null,
+    /** When their last update was imported. */
+    val syncedAtMillis: Long? = null,
+) {
+    val paired: Boolean get() = pairKey != null
+}
 
 enum class DueKind {
     /** Their share of a spend you paid. Positive: they owe you. */
@@ -36,6 +44,10 @@ data class Due(
     val atMillis: Long,
     /** Set when the row was undone or replaced. Kept (not deleted) so history and merging stay correct. */
     val removedAtMillis: Long? = null,
+    /** The friend's phone this row came from (an imported row, read-only here); null = written on this phone. */
+    val origin: String? = null,
+    /** An imported row that records the same thing as this phone's row [twinOf]; kept removed so nothing counts twice. */
+    val twinOf: String? = null,
 ) {
     val active: Boolean get() = removedAtMillis == null
 }
@@ -50,13 +62,17 @@ interface SplitStore {
     /** Payments the user said are not a settle-up ("No" on a suggestion). */
     fun dismissed(): Set<String>
     fun dismiss(txnId: String)
+    /** This phone's id for split sync, made on first use and kept in backups. */
+    fun deviceId(): String
+    fun setDeviceId(id: String)
+    /** Everything except [deviceId]. */
     fun clear()
     fun replaceAll(people: List<Person>, dues: List<Due>, dismissed: Collection<String>) {
         clear(); people.forEach(::putPerson); dues.forEach(::putDue); dismissed.forEach(::dismiss)
     }
 }
 
-class InMemorySplitStore : SplitStore {
+class InMemorySplitStore(private var device: String? = null) : SplitStore {
     private val people = LinkedHashMap<String, Person>()
     private val dues = LinkedHashMap<String, Due>()
     private val dismissed = LinkedHashSet<String>()
@@ -67,6 +83,8 @@ class InMemorySplitStore : SplitStore {
     override fun putDue(d: Due) { dues[d.id] = d }
     override fun dismissed(): Set<String> = dismissed.toSet()
     override fun dismiss(txnId: String) { dismissed += txnId }
+    override fun deviceId(): String = device ?: kotlin.uuid.Uuid.random().toString().also { device = it }
+    override fun setDeviceId(id: String) { device = id }
     override fun clear() { people.clear(); dues.clear(); dismissed.clear() }
 }
 
