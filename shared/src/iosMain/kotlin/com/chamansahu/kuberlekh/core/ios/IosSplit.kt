@@ -6,10 +6,10 @@ import platform.Foundation.NSData
 
 /** Split sync for the iPhone app: pairing and the update file as NSData (Swift's Data), same as Android. */
 object IosSplit {
-    /** The pairing code to show ("" if the person is gone). */
-    fun pairCode(ui: UiCore, personId: String, crypto: NativeBackupCrypto): String = ui.split.pairCode(personId, Adapter(crypto))
+    /** A new pairing code to show (nothing kept until [enterPairCode]). */
+    fun newPairCode(ui: UiCore, crypto: NativeBackupCrypto): String = ui.split.newPairCode(Adapter(crypto))
 
-    /** "" when paired, else the problem to show. */
+    /** Keeps a pairing code (shown here and scanned, or scanned/typed from the friend): "" or the problem. */
     fun enterPairCode(ui: UiCore, personId: String, code: String, crypto: NativeBackupCrypto): String =
         ui.split.enterPairCode(personId, code, Adapter(crypto))
 

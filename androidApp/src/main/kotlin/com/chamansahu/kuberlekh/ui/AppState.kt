@@ -293,11 +293,11 @@ class AppState(
 
     // Sync with a friend's phone, no internet: pairing code + encrypted update file.
 
-    /** The code to show your friend (makes a new pairing). */
-    fun pairCode(personId: String): String = splitWrite { it.pairCode(personId, AndroidBackupCrypto) }
+    /** A new pairing code to show; nothing is kept until [enterPairCode]. */
+    fun newPairCode(): String = splitRead { it.newPairCode(AndroidBackupCrypto) }
     /** What the pairing QR code holds for [code]. */
     fun pairQrText(code: String): String = splitRead { it.pairQrText(code) }
-    /** "" when paired, else the problem to show. */
+    /** Keeps a pairing code (shown here and scanned by the friend, or scanned/typed from theirs). "" or the problem. */
     fun enterPairCode(personId: String, code: String): String = splitWrite { it.enterPairCode(personId, code, AndroidBackupCrypto) }
     fun unpair(personId: String) = splitWrite { it.unpair(personId) }
 

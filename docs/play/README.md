@@ -11,4 +11,4 @@ Order: create the app → App content (privacy policy, ads, rating, audience, fi
 → store listing → upload the signed `.aab` to **Internal testing** → fill the SMS declaration when it appears
 → **Closed testing** with 12+ testers for 14 days → apply for production.
 
-Fill in **[APP EMAIL]** everywhere before publishing.
+Contact email used everywhere: **chamansahu.dev@gmail.com**.

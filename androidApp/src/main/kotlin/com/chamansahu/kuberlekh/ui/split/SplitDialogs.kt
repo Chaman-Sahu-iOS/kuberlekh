@@ -259,34 +259,65 @@ private fun SplitEditorDialog(state: AppState, txnId: String, onDismiss: () -> U
     }
 }
 
-/** The pairing code: a QR code to scan, and the same code as text to type. */
+/**
+ * Pairing in one place. This phone shows its code; the friend scans it on their phone, then you tap
+ * "Done". Or scan / type the code their phone shows. Nothing is kept if you cancel.
+ * [onKept] gets true when this phone used the friend's code (then it should send its update at once).
+ */
 @Composable
-internal fun PairCodeDialog(state: AppState, name: String, code: String, onDismiss: () -> Unit) {
+internal fun PairDialog(state: AppState, personId: String, name: String, onDismiss: () -> Unit, onKept: (scannedTheirs: Boolean) -> Unit) {
+    val code = remember { state.newPairCode() }
     val qr = remember(code) { qrBitmap(state.pairQrText(code), 640) }
+    var typing by remember { mutableStateOf(false) }
+    var typed by remember { mutableStateOf("") }
+    var scanning by remember { mutableStateOf(false) }
+    var problem by remember { mutableStateOf("") }
+
+    fun keep(text: String, theirs: Boolean) {
+        val p = state.enterPairCode(personId, text)
+        if (p.isEmpty()) { onDismiss(); onKept(theirs) } else problem = p
+    }
+
+    if (scanning) QrScannerDialog(onCode = { scanning = false; keep(it, theirs = true) }, onDismiss = { scanning = false })
+
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Your pairing code") },
+        title = { Text("Pair with $name's phone") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                androidx.compose.foundation.Image(
-                    bitmap = qr, contentDescription = "Pairing QR code",
-                    modifier = Modifier.size(220.dp),
-                    filterQuality = androidx.compose.ui.graphics.FilterQuality.None,
-                )
-                Text(
-                    code,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-                )
-                Text(
-                    "On $name's phone: KuberLekh → Split → your name → Enter their code → Scan QR code (or type it). " +
-                        "Show it in person; anyone with this code can open your updates.",
-                    style = MaterialTheme.typography.bodySmall,
-                )
+            Column(
+                Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                if (!typing) {
+                    Text("1. On $name's phone: Split → your name → Pair → Scan their code.", style = MaterialTheme.typography.bodySmall)
+                    androidx.compose.foundation.Image(
+                        bitmap = qr, contentDescription = "Pairing QR code",
+                        modifier = Modifier.size(220.dp),
+                        filterQuality = androidx.compose.ui.graphics.FilterQuality.None,
+                    )
+                    Text(code, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+                        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+                    Text("2. When $name has scanned it, tap Done.", style = MaterialTheme.typography.bodySmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TextButton(onClick = { scanning = true }) { Text("Scan their code") }
+                        TextButton(onClick = { typing = true }) { Text("Type their code") }
+                    }
+                } else {
+                    OutlinedTextField(
+                        value = typed, onValueChange = { typed = it.take(60); problem = "" }, singleLine = true,
+                        label = { Text("Code from $name's phone") }, modifier = Modifier.fillMaxWidth(),
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
+                    )
+                }
+                if (problem.isNotEmpty()) Text(problem, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },
+        confirmButton = {
+            if (typing) TextButton(onClick = { keep(typed, theirs = true) }) { Text("Pair") }
+            else TextButton(onClick = { keep(code, theirs = false) }) { Text("Done") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
 
@@ -302,40 +333,3 @@ private fun qrBitmap(text: String, size: Int): androidx.compose.ui.graphics.Imag
     return bmp.asImageBitmap()
 }
 
-/** Type the code shown on the friend's phone. */
-@Composable
-internal fun EnterCodeDialog(state: AppState, personId: String, name: String, onDismiss: () -> Unit) {
-    var code by remember { mutableStateOf("") }
-    var problem by remember { mutableStateOf("") }
-    var scanning by remember { mutableStateOf(false) }
-    if (scanning) QrScannerDialog(
-        onCode = { text ->
-            scanning = false
-            val p = state.enterPairCode(personId, text)
-            if (p.isEmpty()) onDismiss() else problem = p
-        },
-        onDismiss = { scanning = false },
-    )
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Code from $name's phone") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedTextField(
-                    value = code, onValueChange = { code = it.take(60); problem = "" }, singleLine = true,
-                    label = { Text("20 letters and numbers") }, modifier = Modifier.fillMaxWidth(),
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
-                )
-                if (problem.isNotEmpty()) Text(problem, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                OutlinedButton(onClick = { scanning = true }) { Text("Scan QR code") }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                val p = state.enterPairCode(personId, code)
-                if (p.isEmpty()) onDismiss() else problem = p
-            }) { Text("Pair") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
-}

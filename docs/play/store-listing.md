@@ -61,7 +61,7 @@ Add cash spends in seconds with the keypad or your voice, and get a gentle daily
 
 - **Category:** Finance
 - **Tags:** budget, expense tracker, money manager
-- **Email:** [APP EMAIL] (the separate app Gmail; no public phone needed for a personal account)
+- **Email:** chamansahu.dev@gmail.com (the separate app Gmail; no public phone needed for a personal account)
 - **Website:** optional (the privacy policy page can double as the site)
 
 ## Graphics checklist

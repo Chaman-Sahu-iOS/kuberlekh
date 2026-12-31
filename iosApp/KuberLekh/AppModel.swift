@@ -199,12 +199,12 @@ final class AppModel: ObservableObject, @unchecked Sendable {
 
     // MARK: - Split sync with a friend's phone (no internet)
 
-    /// The pairing code to show (makes a new pairing with this person).
-    func splitPairCode(_ personId: String) async -> String {
-        await change { IosSplit.shared.pairCode(ui: $0, personId: personId, crypto: IosBackupCrypto()) } ?? ""
+    /// A new pairing code to show; nothing is kept until `splitEnterCode`.
+    func splitNewCode() async -> String {
+        await read { IosSplit.shared.newPairCode(ui: $0, crypto: IosBackupCrypto()) } ?? ""
     }
 
-    /// "" when paired, else the problem to show.
+    /// Keeps a pairing code (shown here and scanned by the friend, or scanned/typed from theirs). "" or the problem.
     func splitEnterCode(_ personId: String, _ code: String) async -> String {
         await change { IosSplit.shared.enterPairCode(ui: $0, personId: personId, code: code, crypto: IosBackupCrypto()) } ?? "Couldn't pair. Try again."
     }

@@ -538,43 +538,32 @@ private struct CheckToggle: ToggleStyle {
 private struct SyncSection: View {
     @EnvironmentObject private var model: AppModel
     let d: UiPersonDetail
-    @State private var code: PairCode?
-    @State private var entering = false
-    @State private var confirmNewCode = false
+    @State private var pairing = false
     @State private var shareURL: ShareItem?
 
     var body: some View {
         Section {
             // Presentations sit on this one row: on a Section they'd be copied onto every row.
             Text(d.syncText).font(.footnote).foregroundStyle(.secondary)
-                .sheet(item: $code) { c in PairCodeSheet(name: d.person.name, code: c.code, qrText: c.qr) }
-                .alert("Pair again?", isPresented: $confirmNewCode) {
-                    Button("New code") { Task { await showCode() } }
-                    Button("Cancel", role: .cancel) {}
-                } message: { Text("\(d.person.name)'s phone will need the new code before your updates open there.") }
-                .sheet(isPresented: $entering) { EnterCodeSheet(d: d).environmentObject(model) }
+                .sheet(isPresented: $pairing) {
+                    PairSheet(d: d) { scannedTheirs in
+                        // Their phone showed the code: send ours now (after this sheet has closed).
+                        if scannedTheirs { Task { try? await Task.sleep(nanoseconds: 700_000_000); await send() } }
+                    }
+                    .environmentObject(model)
+                }
                 .sheet(item: $shareURL) { ShareSheet(items: [$0.url]) }
-            if !d.paired {
-                Hint(text: "No internet needed. Pair once: one phone shows a code, the other types it on your name. Then send each other an update file with AirDrop, WhatsApp or Quick Share; only \(d.person.name)'s phone can open it.")
-                Button("Show my code") { Task { await showCode() } }
-                Button("Enter their code") { entering = true }
+            if !d.paired && !d.waiting {
+                Button("Pair with \(d.person.name)'s phone") { pairing = true }
             } else {
                 Button { Task { await send() } } label: { Label("Send update", systemImage: "square.and.arrow.up") }
                 Button { model.splitImportRequested = true } label: { Label("Import update", systemImage: "square.and.arrow.down") }
-                Button("Pair again") { confirmNewCode = true }
-                Button("Stop syncing", role: .destructive) {
+                Button(d.waiting ? "Cancel pairing" : "Stop syncing", role: .destructive) {
                     let pid = d.person.id
                     model.perform { $0.split.unpair(personId: pid) }
                 }
             }
-        } header: { Text("Sync with \(d.person.name)'s phone") }
-    }
-
-    private func showCode() async {
-        let c = await model.splitPairCode(d.person.id)
-        guard !c.isEmpty else { return }
-        let qr = await model.read { $0.split.pairQrText(code: c) } ?? c
-        code = PairCode(code: c, qr: qr)
+        } header: { Text(d.paired ? "Synced with \(d.person.name)'s phone" : "Sync with \(d.person.name)'s phone") }
     }
 
     private func send() async {
@@ -596,88 +585,82 @@ private struct ShareSheet: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }
 
-/// Type the code shown on the friend's phone.
-private struct EnterCodeSheet: View {
+/// Pairing in one place: this phone shows its code (the friend scans it, then Done), or scan / type
+/// theirs. Nothing is kept if you cancel. `kept(true)` = this phone used the friend's code.
+private struct PairSheet: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
     let d: UiPersonDetail
+    let kept: (Bool) -> Void
     @State private var code = ""
-    @State private var problem = ""
+    @State private var qrText = ""
+    @State private var typing = false
+    @State private var typed = ""
     @State private var scanning = false
+    @State private var problem = ""
 
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    TextField("20 letters and numbers", text: $code)
-                        .textInputAutocapitalization(.characters)
-                        .autocorrectionDisabled()
-                        .font(.body.monospaced())
-                        .onChange(of: code) { _, v in if v.count > 60 { code = String(v.prefix(60)) }; problem = "" }
-                    if !problem.isEmpty { Hint(text: problem, color: Theme.bad) }
-                } footer: { Text("Open \(d.person.name)'s KuberLekh → Split → your name → Show my code.") }
-                Section {
-                    Button { scanning = true } label: { Label("Scan QR code", systemImage: "qrcode.viewfinder") }
+                if typing {
+                    Section {
+                        TextField("Code from \(d.person.name)'s phone", text: $typed)
+                            .textInputAutocapitalization(.characters)
+                            .autocorrectionDisabled()
+                            .font(.body.monospaced())
+                            .onChange(of: typed) { _, v in if v.count > 60 { typed = String(v.prefix(60)) }; problem = "" }
+                    }
+                } else {
+                    Section {
+                        Text("1. On \(d.person.name)'s phone: Split → your name → Pair → Scan their code.").font(.footnote)
+                        HStack {
+                            Spacer()
+                            if let image = Self.qrImage(qrText) {
+                                Image(uiImage: image).interpolation(.none).resizable().scaledToFit()
+                                    .frame(width: 220, height: 220)
+                                    .accessibilityLabel("Pairing QR code")
+                            }
+                            Spacer()
+                        }
+                        Text(code).font(.headline.monospaced()).frame(maxWidth: .infinity).textSelection(.enabled)
+                        Text("2. When \(d.person.name) has scanned it, tap Done.").font(.footnote)
+                    }
+                    Section {
+                        Button { scanning = true } label: { Label("Scan their code", systemImage: "qrcode.viewfinder") }
+                        Button("Type their code") { typing = true }
+                    }
+                }
+                if !problem.isEmpty { Section { Hint(text: problem, color: Theme.bad) } }
+            }
+            .navigationTitle("Pair with \(d.person.name)")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(typing ? "Pair" : "Done") { Task { await keep(typing ? typed : code, theirs: typing) } }
                 }
             }
             .sheet(isPresented: $scanning) {
                 QRScannerSheet { text in
                     scanning = false
-                    code = text
-                    Task { await pair() }
+                    Task { await keep(text, theirs: true) }
                 }
             }
-            .navigationTitle("Code from \(d.person.name)")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Pair") { Task { await pair() } } }
+            .task {
+                code = await model.splitNewCode()
+                qrText = await model.read { $0.split.pairQrText(code: code) } ?? code
             }
         }
-        .presentationDetents([.medium])
     }
 
-    private func pair() async {
-        let p = await model.splitEnterCode(d.person.id, code)
-        if p.isEmpty { dismiss() } else { problem = p }
-    }
-}
-
-private struct PairCode: Identifiable {
-    let code: String
-    let qr: String
-    var id: String { code }
-}
-
-/// The pairing code: a QR code to scan and the same code as text.
-private struct PairCodeSheet: View {
-    @Environment(\.dismiss) private var dismiss
-    let name: String
-    let code: String
-    let qrText: String
-
-    var body: some View {
-        NavigationStack {
-            VStack(spacing: 18) {
-                if let image = Self.qrImage(qrText) {
-                    Image(uiImage: image).interpolation(.none).resizable().scaledToFit()
-                        .frame(width: 240, height: 240)
-                        .accessibilityLabel("Pairing QR code")
-                }
-                Text(code).font(.title2.monospaced().weight(.bold)).textSelection(.enabled)
-                Text("On \(name)'s phone: KuberLekh → Split → your name → Enter their code → Scan QR code (or type it). Show it in person; anyone with this code can open your updates.")
-                    .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                Spacer()
-            }
-            .padding(24)
-            .navigationTitle("Your pairing code")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-        }
+    private func keep(_ text: String, theirs: Bool) async {
+        let p = await model.splitEnterCode(d.person.id, text)
+        if p.isEmpty { dismiss(); kept(theirs) } else { problem = p }
     }
 
     /// Drawn on the phone with Core Image; nothing leaves it.
     static func qrImage(_ text: String) -> UIImage? {
+        guard !text.isEmpty else { return nil }
         let filter = CIFilter.qrCodeGenerator()
         filter.message = Data(text.utf8)
         filter.correctionLevel = "M"

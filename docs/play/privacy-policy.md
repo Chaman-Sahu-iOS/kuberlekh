@@ -63,4 +63,4 @@ needs internet (for example optional sync), it will ask you first and this polic
 
 ## Contact
 
-Questions: **[APP EMAIL]**
+Questions: **chamansahu.dev@gmail.com**

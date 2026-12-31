@@ -10,36 +10,13 @@ Update it at the end of every working session (newest entry on top of the log).
 - Visual blueprint (screens, flows, data flow, security): https://claude.ai/artifact/PhTDtfkLN62K6aKwxKiicN
 - Security rules: `docs/SECURITY.md` · Decisions: `docs/DECISIONS.md`
 
-## Where we are (updated 29 Dec 2026)
+## Where we are (updated 31 Dec 2026)
 
-**All branches through PR #30 are merged into `main`.** **Android base phase is complete and on `main`** (PR #22 merged `feature/delete-any`, which carries custom-categories → backup → notif-templates → delete-any). Anyone can install it and track spends automatically from bank SMS, or manually. **Gate 1 passed:** 99.9% of bank/card/wallet SMS in Chaman's real data parse correctly, 0 wrong. Debit/credit audit on the full masked corpus: 0 contradictions.
+**Everything through PR #38 is on `main`**; split with friends (offline + phone-to-phone sync) is on `feature/offline-split` → `feature/split-sync` (checked 31 Dec: 210 core tests pass, no private files tracked, git history uses only `Chaman-Sahu-iOS` with the GitHub noreply email). Android and iPhone apps both run on the shared core. **Gate 1 passed:** 99.9% of bank/card/wallet SMS in Chaman's real data parse correctly, 0 wrong.
 
 | Area | Status |
 | --- | --- |
-<<<<<<< Updated upstream
-| Shared KMP core (filter, parser, matcher, enricher, categorizer, learning, self-transfer, insights, search, backup, money roles) | Done, **184 core tests** passing |
-| Parser templates (`parser-templates/v1/templates.json`) | 110 templates (103 verified on real SMS; 30 merchant `enrich`) + 48 ignore rules |
-| Encrypted storage (SQLDelight + SQLCipher, Keystore-wrapped key) | Android done; schema **v8** (`1.sqm`–`7.sqm`): txn, category_rule, pending_alert, merchant_alias, custom_category, deleted_event |
-| Capture | Android bank SMS (6-month import + live) = source of spends and credits. Payment-app notifications optional: only "money received" (PhonePe template); apps don't notify for outgoing payments |
-| To review | Spends needing a category, possible duplicates, merchant-only payments, money received (Keep / Delete / money-in chips). Same-kind cards grouped ("N payments without a name", "N money received"), › opens details. Learning only, never guessing |
-| Spending rules | Only spends count; only shop/app refunds and reversals reduce spending. Money from people, salary, interest, own transfers, investment money back, card bills never touch "spent". Lists: spends plain, money in green "+", not-counted grey with a tag |
-| Categories | Spend categories + user's own; separate **Money in** group for credits (friends & family, salary, meal card, interest, cashback, investment returns, own account, card bill paid, other + user's own). Learned per payee/payer, separately for paying and receiving |
-| Cash received + reminders | Add screen − Spent / + Received (money in, never spending, learned per name); daily reminder (Settings, off by default, generic text); last-backup date + Home/notification nudges. Branch `feature/cash-received-reminders` |
-| Screens | Home, Activity (review, search + filters, keeps scroll/filters on Back), Add (keypad, voice, past dates), Detail (rename, category, note, type switch: Not a spend / Not a refund / Count as a spend, delete any with Undo), Insights (month, trend, groups, top payees, methods, Money in), Settings (names, app lock, notifications, your categories, backup & export, delete all), first-run setup |
-| Refund on the way | A shop's "refund initiated" SMS (e.g. Zomato) shows on Home and on the original order as "on the way", never counted; when the bank/card credit arrives it becomes the refund named "Zomato · <restaurant>" in the shop's category; Dismiss = "Not coming"; stops waiting after 10 days. Branch `feature/refund-on-the-way` |
-| Backup & export | Password-protected `.klbackup` (AES-256-GCM + PBKDF2 600k) save/restore via file picker; CSV export (warned, formula-safe) |
-| Security | App lock (biometric / PIN, 30 s), FLAG_SECURE, no INTERNET permission, Android backup off, raw SMS never stored or committed |
-| iOS app | Spike 1 passed on the test iPhone. Batch 1 of real screens on branch `ios/ui`: Home, Activity + review + search, Add, transaction page (shared `core/app/UiCore`). Batch 2 Insights + Split, batch 3 Settings/backup/Face ID/reminder/welcome/Shortcuts SMS action still to do |
-| Backend / sync / split | Not started (Phase 2) |
-
-## Next steps (in order)
-
-1. **Chaman:** `feature/cash-received-reminders` is committed (838c942, on top of `fix/review-pass` 5b0c391). Test on the phone (Add → + Received; Settings → Daily reminder a few minutes ahead; Save backup → "Last backup" today), push both branches, open PRs and merge `fix/review-pass` first, then `feature/cash-received-reminders`.
-2. **Keep collecting:** leave the notification sample collector on; if a Google Pay / Paytm "received" or a UPI Lite / wallet spend notification shows up, pull, mask and add a template.
-3. **iPhone:** plan is in the Claude Doc "KuberLekh iPhone build plan" (https://claude.ai/artifact/Y4XJDjCV3yHTwGfx1KsH4T); first agree the capture flow with Chaman (Shortcuts "Message" automation for bank SMS as the backbone; notifications only for money received; what the user sets up; limits vs Android), then build SwiftUI screens on the shared core (iOS SQLCipher/Data Protection driver, CommonCrypto/CryptoKit for the same backup format).
-4. **Phase 2 (Split):** a friend paying back their share should lower "your share" of that bill (user links it), not offset total spending.
-=======
-| Shared KMP core (filter, parser, matcher, enricher, categorizer, learning, self-transfer, insights, search, backup, money roles, balance gaps, statement import, display layer `core/app`, analytics `core/log`, split with friends `core/split`) | Done, **209 core tests** passing |
+| Shared KMP core (filter, parser, matcher, enricher, categorizer, learning, self-transfer, insights, search, backup, money roles, balance gaps, statement import, display layer `core/app`, analytics `core/log`, split with friends `core/split`) | Done, **210 core tests** passing |
 | Parser templates (`parser-templates/v1/templates.json`) | 110 templates (103 verified on real SMS; 30 merchant `enrich`) + 48 ignore rules |
 | Encrypted storage (SQLDelight + SQLCipher) | Android (Keystore-wrapped key) and iPhone (Keychain key, this device only); schema **v10** (v9 split tables, v10 split sync). **Never deleted on an open error**: kept aside and recovered later |
 | Capture | Android: bank SMS (6-month import + live), optional payment-app notifications and bank email alerts. iPhone: "Log bank message" Shortcuts action (Rs / INR / ₹ automations) with guided setup and "Did it work?" check. Both: bank statement import (CSV / .xlsx) |
@@ -50,7 +27,7 @@ Update it at the end of every working session (newest entry on top of the log).
 | Builds | Android release (everyday) and "KuberLekh Dev" (`.debug`, testing) install side by side; Firebase App Distribution for friends (Play Protect blocks SMS apps sideloaded in India). iPhone via Xcode + XcodeGen (close Xcode before `xcodegen generate`; JDK 21) |
 | App icon | Ledger + ₹ written by a pen; Android adaptive + themed, iPhone AppIcon |
 | Split with friends | **Offline, built 31 Dec** (branch `feature/offline-split`, needs device testing): split any spend (equal or exact), your share counts in totals, "Someone paid for me", settle by hand or by a matching UPI payment (always asked), text summary via share sheet, Undo, in backups |
-| Split sync between phones (no internet) | **Built 31 Dec** (branch `feature/split-sync`, needs two-phone testing): 20-character pairing code, encrypted `.klsplit` update sent via Quick Share / AirDrop / WhatsApp, merge by id, same payment on both phones kept once |
+| Split sync between phones (no internet) | **Built 31 Dec** (branch `feature/split-sync`, needs two-phone testing): one "Pair with <name>'s phone" screen (QR or 20-character code; paired only after the first update from their phone), encrypted `.klsplit` update sent via Quick Share / AirDrop / WhatsApp, merge by id, same payment on both phones kept once |
 | Backend / Account Aggregator / email capture | Not started. Internet features (group sync, email, AA) only in a later opt-in version |
 
 ## Next steps (in order)
@@ -58,10 +35,9 @@ Update it at the end of every working session (newest entry on top of the log).
 1. **Chaman:** run the iPhone bank SMS automations for a week on the personal iPhone (nothing missed or doubled); try a real statement import on iPhone.
 2. **Android:** install the release build for everyday use, restore a backup / Import last 6 months, turn on Automatic daily backup.
 3. Check Analytics & logs → Capture after a few days: any sender with "not recognised" needs a template.
-4. iPhone automatic backup (same as Android), then polish (accessibility, Dynamic Type).
+4. iPhone polish (accessibility, Dynamic Type). iPhone automatic daily backup is built (31 Dec).
 5. **Split:** test on both phones (split, settle from a UPI credit, summary, backup + restore), then sync between an Android and an iPhone: pair, send updates both ways, settle in cash on both, undo a split.
 6. **Play Console** (account created 31 Dec, personal): internal test first; closed test with 12+ testers for 14 days before production; privacy policy URL, Data safety, SMS Permissions Declaration ("SMS-based money management").
->>>>>>> Stashed changes
 
 ## Open items / blockers
 
@@ -101,11 +77,15 @@ Working rules: security at every step (`docs/SECURITY.md`); no permission before
 
 ## Log (newest first)
 
+### 31 Dec 2026 (pairing fix, conflicts cleaned)
+- Bug: "Show my code" saved the pairing at once, so closing the code still showed "Paired". Now one "Pair with <name>'s phone" screen: shows your QR + code (kept only on Done), or scan / type theirs (then your first update is sent at once). States: not paired / almost paired (Cancel pairing) / paired (after their first update is imported). 210 core tests.
+- `PROGRESS.md` had leftover `<<<<<<< Updated upstream` markers from a stash pop committed in 47e9dd8; cleaned. Old stash `stash@{0}` (WIP on docs/status-31-dec) is already in the commits and can be dropped.
+
 ### 31 Dec 2026 (QR pairing, one import button on iPhone, iPhone daily backup, Play Store kit)
 - **QR pairing:** the code screen shows a QR (`KUBERLEKH-PAIR:<code>`); "Scan QR code" on the other phone. Android: ZXing draws and reads, CameraX shows the camera (CAMERA asked only on Scan); iPhone: Core Image + AVFoundation (`QRScanner.swift`, camera text in `project.yml`). Google's code scanner was rejected because ML Kit sends usage data to Google. Manifest now removes INTERNET even if a library adds it.
 - **iPhone:** one split file picker (Split tab), the person page asks for it (`model.splitImportRequested`).
 - **iPhone automatic daily backup** (`AutoBackup.swift`): Settings toggle → pick a folder → password (Keychain); runs when the app comes to the front, two files take turns, never replaces a much bigger backup, "Back up now".
-- **Play Store kit** `docs/play/`: privacy policy (md + html to host), Data safety answers ("No data collected"), SMS declaration text + video plan, store listing (name must be ≤30 chars: "KuberLekh: Expense Tracker"). Fill in [APP EMAIL].
+- **Play Store kit** `docs/play/`: privacy policy (md + html to host), Data safety answers ("No data collected"), SMS declaration text + video plan, store listing (name must be ≤30 chars: "KuberLekh: Expense Tracker"). Contact: chamansahu.dev@gmail.com. Host `privacy-policy.html` as `index.html` in the public repo `kuberlekh-site` (GitHub Pages).
 
 ### 31 Dec 2026 (split sync between two phones, no internet)
 - `split/SplitSync.kt`: pairing code (20 chars Crockford base32, 100 bits) → AES-256 key (PBKDF2 200k); `.klsplit` file `KLSP | v1 | sender id | IV | AES-GCM` with header as AAD; rows mirrored on import (their share = your "they paid for you"), merged by id, old/repeated files change nothing, same payment on both phones kept once (`twin_of`, same kind + amount within 3 days).

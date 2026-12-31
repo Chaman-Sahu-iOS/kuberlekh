@@ -37,7 +37,7 @@ policy** and in the store listing. The repo is private, so use one of:
 - Google Sites (paste the text);
 - your own domain later (kuberlekh.com / .in).
 
-Replace **[APP EMAIL]** with the app's contact Gmail first.
+The policy lists **chamansahu.dev@gmail.com** as the contact.
 
 ## Sensitive permissions
 

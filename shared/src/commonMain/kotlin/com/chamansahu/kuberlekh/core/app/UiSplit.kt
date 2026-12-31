@@ -68,9 +68,11 @@ data class UiPersonDetail(
     /** True: they owe you, so settling means they paid you. */
     val theyOwe: Boolean,
     val canRemovePerson: Boolean,
-    /** Paired with this friend's phone for sync (pairing code done). */
+    /** Paired with this friend's phone: their first update has been imported here. */
     val paired: Boolean,
-    /** "Not paired yet", "Paired · waiting for Rahul's first update", "Paired · last update from Rahul: Tue, 22 Dec". */
+    /** A pairing code is kept but no update from their phone yet. */
+    val waiting: Boolean,
+    /** One line about sync with this friend's phone, for the person page. */
     val syncText: String,
 )
 
@@ -185,11 +187,12 @@ class UiSplit internal constructor(private val engine: ExpenseEngine, private va
             settleAmountText = if (b.balance.paise == 0L) "" else AmountKeypad.fromMoney(Money(kotlin.math.abs(b.balance.paise))),
             theyOwe = b.balance.paise > 0,
             canRemovePerson = rows.isEmpty(),
-            paired = b.person.paired,
+            paired = b.person.paired && b.person.peerDevice != null,
+            waiting = b.person.paired && b.person.peerDevice == null,
             syncText = when {
-                !b.person.paired -> "Not paired yet"
-                b.person.syncedAtMillis == null -> "Paired · waiting for $name's first update"
-                else -> "Paired · last update from $name: ${UiFormat.day(b.person.syncedAtMillis, ui.offsetMinutes)}"
+                !b.person.paired -> "If $name has KuberLekh too, pair once and keep your hisaab the same on both phones. No internet needed."
+                b.person.peerDevice == null -> "Almost paired. Send $name your update, and import theirs: pairing finishes when their first update arrives."
+                else -> "Paired with $name's phone" + (b.person.syncedAtMillis?.let { " · last update ${UiFormat.day(it, ui.offsetMinutes)}" } ?: "")
             },
         )
     }
@@ -306,22 +309,27 @@ class UiSplit internal constructor(private val engine: ExpenseEngine, private va
 
     // ---------------- sync with a friend's phone (no internet) ----------------
 
-    /** Pairing on this phone: the code to show your friend ("" if the person is gone). Replaces an earlier pairing. */
-    fun pairCode(personId: String, crypto: BackupCrypto): String = engine.startPairing(personId, crypto) ?: ""
+    /** A new pairing code to show (nothing is kept until [enterPairCode]). */
+    fun newPairCode(crypto: BackupCrypto): String = engine.newPairCode(crypto)
 
-    /** What the pairing QR code holds, for the code just shown ([pairCode]). */
+    /** What the pairing QR code holds for [code]. */
     fun pairQrText(code: String): String = com.chamansahu.kuberlekh.core.split.SplitSync.qrText(code)
 
-    /** Pairing on the other phone (typed or scanned): "" when paired, else the problem to show. */
+    /**
+     * Keeps a pairing code: the one this phone showed (after the friend scanned it) or one scanned or typed
+     * from their phone. "" when kept, else the problem to show.
+     */
     fun enterPairCode(personId: String, code: String, crypto: BackupCrypto): String {
         engine.enterPairCode(personId, code, crypto)?.let { return it }
-        ui.say("Paired. Now send each other an update.")
+        val name = engine.person(personId)?.person?.name ?: "your friend"
+        ui.say("Almost done: send $name your update, and import theirs.")
         return ""
     }
 
+    /** Stops syncing (or cancels a pairing that never finished). Entries already here stay. */
     fun unpair(personId: String) {
         engine.unpair(personId)
-        ui.say("Stopped syncing. Entries already here stay.")
+        ui.say("Not paired any more. Entries already here stay.")
     }
 
     /** The encrypted update file to send this friend (empty if not paired). */
@@ -344,7 +352,8 @@ class UiSplit internal constructor(private val engine: ExpenseEngine, private va
             if (r.removed > 0) add("${r.removed} undone by ${r.personName}")
             if (r.matched > 0) add(if (r.matched == 1) "1 you had already written" else "${r.matched} you had already written")
         }
-        ui.say("Update from ${r.personName}: " + (parts.joinToString(", ").ifEmpty { "nothing new" }) + ".")
+        val summary = "Update from ${r.personName}: " + (parts.joinToString(", ").ifEmpty { "nothing new" }) + "."
+        ui.say(if (r.firstUpdate) "Paired with ${r.personName}'s phone. $summary Send yours back so their phone is paired too." else summary)
         return ""
     }
 }

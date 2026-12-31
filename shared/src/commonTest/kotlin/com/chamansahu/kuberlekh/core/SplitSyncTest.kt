@@ -52,7 +52,8 @@ class SplitSyncTest {
     private fun paired(): Pair<Phone, Phone> {
         val chaman = Phone("device-chaman", "Rahul", now)
         val rahul = Phone("device-rahul", "Chaman", now)
-        val code = chaman.e.startPairing(chaman.friendId, FakeCrypto)!!
+        val code = chaman.e.newPairCode(FakeCrypto)
+        assertNull(chaman.e.enterPairCode(chaman.friendId, code, FakeCrypto)) // "Done, Rahul scanned it"
         assertNull(rahul.e.enterPairCode(rahul.friendId, code.lowercase().replace("-", " "), FakeCrypto))
         return chaman to rahul
     }
@@ -154,16 +155,37 @@ class SplitSyncTest {
     @Test fun screensShowPairingAndWhoseRowsTheyAre() {
         val (chaman, rahul) = paired()
         val ui = com.chamansahu.kuberlekh.core.app.UiCore(rahul.e, 330)
-        assertTrue(ui.split.person(rahul.friendId)!!.syncText.startsWith("Paired · waiting for Chaman"))
+        val before = ui.split.person(rahul.friendId)!!
+        assertTrue(before.waiting)
+        assertTrue(!before.paired)
         chaman.e.addPaidForMe(chaman.friendId, Money.rupees(80), "Chai", TestData.T0, now)
         val file = chaman.e.exportSplitFile(chaman.friendId, FakeCrypto, now)!!
         assertEquals("", ui.split.importFile(file, FakeCrypto, now))
-        assertEquals("Update from Chaman: 1 new entry.", ui.takeNotice()!!.text)
+        assertEquals("Paired with Chaman's phone. Update from Chaman: 1 new entry. Send yours back so their phone is paired too.", ui.takeNotice()!!.text)
         val d = ui.split.person(rahul.friendId)!!
+        assertTrue(d.paired && !d.waiting)
         val row = d.rows.single()
         assertEquals("Chai · their share", row.title)
         assertTrue(row.day.endsWith("from Chaman's phone"))
-        assertTrue(d.syncText.startsWith("Paired · last update from Chaman"))
+        assertTrue(d.syncText.startsWith("Paired with Chaman's phone · last update"))
+        // The next update is a normal one.
+        ui.split.importFile(file, FakeCrypto, now)
+        assertEquals("Update from Chaman: nothing new.", ui.takeNotice()!!.text)
         assertTrue(ui.split.exportFileName(now).endsWith(".klsplit"))
+    }
+
+    @Test fun showingACodeAndClosingItPairsNothing() {
+        val chaman = Phone("device-chaman", "Rahul", now)
+        val ui = com.chamansahu.kuberlekh.core.app.UiCore(chaman.e, 330)
+        val code = ui.split.newPairCode(FakeCrypto)
+        assertTrue(ui.split.pairQrText(code).isNotEmpty())
+        val d = ui.split.person(chaman.friendId)!!
+        assertTrue(!d.paired && !d.waiting) // nothing kept until "Done, Rahul scanned it"
+        assertNull(chaman.e.exportSplitFile(chaman.friendId, FakeCrypto, now))
+        // A pairing that never finished can be cancelled.
+        ui.split.enterPairCode(chaman.friendId, code, FakeCrypto)
+        assertTrue(ui.split.person(chaman.friendId)!!.waiting)
+        ui.split.unpair(chaman.friendId)
+        assertTrue(!ui.split.person(chaman.friendId)!!.waiting)
     }
 }

@@ -1060,24 +1060,21 @@ class ExpenseEngine(
     fun splitDeviceId(): String = splits.deviceId()
 
     /**
-     * Pairing, step 1 on this phone: a new code to show. The friend types it on their phone, on your
-     * name. Replaces any earlier pairing with this person. Null if the person doesn't exist.
+     * A new pairing code to show. Nothing is saved: the code only counts once [enterPairCode] keeps it
+     * (on this phone when the friend has scanned it, on theirs when they scan or type it).
      */
-    fun startPairing(personId: String, crypto: com.chamansahu.kuberlekh.core.backup.BackupCrypto): String? {
-        val p = splits.people().firstOrNull { it.id == personId } ?: return null
-        val code = SplitSync.newCode(crypto)
-        val key = SplitSync.keyFromCode(code, crypto) ?: return null
-        splits.putPerson(p.copy(pairKey = key, peerDevice = null))
-        log?.info(com.chamansahu.kuberlekh.core.log.Feature.SPLIT, "pair_code_shown")
-        return code
-    }
+    fun newPairCode(crypto: com.chamansahu.kuberlekh.core.backup.BackupCrypto): String = SplitSync.newCode(crypto)
 
-    /** Pairing on the other phone: the code the friend's phone shows. Returns a problem to show, or null. */
+    /**
+     * Keeps a pairing code for [personId] (the one this phone showed, or the one scanned or typed from the
+     * friend's phone). Pairing finishes when the first update from their phone is imported.
+     * Returns a problem to show, or null.
+     */
     fun enterPairCode(personId: String, typed: String, crypto: com.chamansahu.kuberlekh.core.backup.BackupCrypto): String? {
         val p = splits.people().firstOrNull { it.id == personId } ?: return "This person was removed."
-        val key = SplitSync.keyFromCode(typed, crypto) ?: return "That code doesn't look right. It has 20 letters and numbers."
-        splits.putPerson(p.copy(pairKey = key, peerDevice = null))
-        log?.info(com.chamansahu.kuberlekh.core.log.Feature.SPLIT, "pair_code_entered")
+        val key = SplitSync.keyFromCode(typed, crypto) ?: return "That isn't a KuberLekh pairing code. It has 20 letters and numbers."
+        splits.putPerson(p.copy(pairKey = key, peerDevice = null, syncedAtMillis = null))
+        log?.info(com.chamansahu.kuberlekh.core.log.Feature.SPLIT, "pair_code_kept")
         return null
     }
 
@@ -1119,6 +1116,8 @@ class ExpenseEngine(
         val matched: Int = 0,
         /** Rows they undid or changed. */
         val removed: Int = 0,
+        /** The first update from this friend's phone: pairing just finished on this side. */
+        val firstUpdate: Boolean = false,
     )
 
     /** Imports a friend's `.klsplit` update. Safe to repeat: rows are matched by id. */
@@ -1137,7 +1136,7 @@ class ExpenseEngine(
         if (person == null || payload == null) {
             log?.warn(com.chamansahu.kuberlekh.core.log.Feature.SPLIT, "update_unknown_sender")
             if (candidates.any { it.peerDevice == from }) return SplitImport("This update is damaged or was changed. Ask for a new one.")
-            return SplitImport("This update is from a phone you haven't paired with. Pair first: open their name → Sync with their phone.")
+            return SplitImport("This update is from a phone you haven't paired with. Open their name → Pair with their phone, then ask for a new update.")
         }
         if (payload.to != null && payload.to != splits.deviceId()) return SplitImport("This update was made for another phone.")
 
@@ -1181,9 +1180,10 @@ class ExpenseEngine(
             splits.putDue(saved); all[saved.id] = saved
             added++
         }
+        val first = person.peerDevice == null
         splits.putPerson(person.copy(peerDevice = from, syncedAtMillis = nowMillis))
         log?.info(com.chamansahu.kuberlekh.core.log.Feature.SPLIT, "update_imported", "added=$added matched=$matched removed=$removed")
-        return SplitImport(null, person.id, person.name, added, spends, matched, removed)
+        return SplitImport(null, person.id, person.name, added, spends, matched, removed, first)
     }
 
     /** Due rows hidden by the last [delete] of each transaction, for [undoDelete]. In memory only. */
