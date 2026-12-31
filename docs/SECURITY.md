@@ -25,7 +25,7 @@ and every phase ends with a security gate. If a change can't meet a rule here, s
 | Parsing / LLM | Data leak, prompt injection via crafted SMS | Templates first; LLM only for unmatched, masked, opt-in; strict JSON schema | `Masker.kt`, Phase 1 proxy |
 | Templates | Malicious remote template update | Loader validates shape; remote updates must be signature-checked before `TemplateLoader.parse` | `ParserTemplate.kt`, Phase 1 |
 | Settings (your names) | Names reveal identity if the phone is read | AES-256-GCM with a non-exportable Android Keystore key; app-private prefs; backups off; never logged or uploaded | `androidApp/.../data/SecureSettings.kt` |
-| App screens | Shoulder surfing, screenshots, someone else picking up the phone | App lock (Settings, off by default): fingerprint/face or phone PIN via Android's BiometricPrompt, asked at start and after 30 s in background; nothing is drawn while locked; the app never sees the biometric or PIN. `FLAG_SECURE` on Android; blur in iOS app switcher | `security/AppLock.kt`, `MainActivity.kt`, `ContentView.swift` |
+| App screens | Shoulder surfing, screenshots, someone else picking up the phone | App lock (Settings, off by default): fingerprint/face or phone PIN via Android's BiometricPrompt, asked at start and after 30 s in background; nothing is drawn while locked; the app never sees the biometric or PIN. `FLAG_SECURE` on Android release builds (the debuggable "KuberLekh Dev" build allows screenshots for testing); blur in iOS app switcher | `security/AppLock.kt`, `MainActivity.kt`, `ContentView.swift` |
 | Email | Over-broad Gmail access | Read-only scope, sender-filtered queries, tokens in Keystore/Keychain, disconnect revokes | Phase 1 |
 | Sync / backend | Server breach, cross-user reads | Client-side encryption, ciphertext-only server, Supabase row-level security | Phase 2 |
 | Family / split | Over-sharing with friends | Separate keys per household and group; groups see only split items; signed, expiring invites | Phase 2 |
@@ -83,3 +83,16 @@ and every phase ends with a security gate. If a change can't meet a rule here, s
 ## Analytics and logs (30 Dec 2026)
 - On the phone only (`events.log`, app-private). Events hold what happened, the feature, counts, bank sender codes and error class names. Never amounts, payee or person names, message text, notes, account numbers or passwords; a phone-number sender is logged as "phone number". The user can view, filter, export (as text they choose to share) and clear it.
 - No analytics leaves the phone. Any future online analytics (e.g. Firebase) must be opt-in, off by default, and send only these same non-personal events.
+
+## Split with friends (31 Dec 2026)
+- Fully offline: no INTERNET permission, no server, no account. Friends don't need the app.
+- Stored in the same encrypted database (schema v9: `split_person`, `split_due`, `split_dismissed`). Only the
+  name the user types is kept: no phone number, no contacts permission, no UPI id.
+- The ledger is add-only: a changed or undone row gets `removed_at` and is kept, so no hisaab is lost and two
+  phones can merge later without conflicts. A person with any history can't be removed.
+- "Send summary" builds plain text (payee names, dates, amounts) and hands it to the share sheet; the user
+  picks the app. No account numbers, references or bank names are included.
+- Settle-up suggestions compare amounts only and always ask; nothing is settled automatically.
+- Split is never a reason to read SMS (Play policy): it only uses transactions already captured.
+- In backups (optional new fields, older versions ignore them) and removed by "Delete all data".
+- Analytics log only events (`split_saved people=2`, `settled by=payment`); never names or amounts.

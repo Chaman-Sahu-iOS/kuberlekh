@@ -51,7 +51,7 @@ class EngineHost(private val context: Context) {
             "recovered" -> logBook.info(Feature.DATA, "recovered")
             else -> logBook.info(Feature.DATA, "opened", o.takeIf { it.isNotEmpty() && it != "ok" }?.let { "note=$it" } ?: "")
         }
-        ExpenseEngine(store = db.transactions, rules = db.rules, enricher = Enricher(pending = db.pending)).also {
+        ExpenseEngine(store = db.transactions, rules = db.rules, enricher = Enricher(pending = db.pending), splits = db.splits).also {
             it.log = logBook
             it.setOwnerNames(settings.ownerNames())
             it.refreshDrafts() // brand names / categories for spends saved by older versions

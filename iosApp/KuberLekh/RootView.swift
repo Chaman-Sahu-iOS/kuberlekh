@@ -53,6 +53,7 @@ struct RootView: View {
                 .tag(AppTab.add)
             NavigationStack { SplitView() }
                 .tabItem { Label("Split", systemImage: "person.2") }
+                .badge(model.settleQuestions)
                 .tag(AppTab.split)
             NavigationStack { InsightsView() }
                 .tabItem { Label("Insights", systemImage: "chart.pie") }
@@ -106,19 +107,5 @@ struct NoticeBar: View {
             .transition(.move(edge: .bottom).combined(with: .opacity))
             .animation(.easeOut(duration: 0.2), value: n.text)
         }
-    }
-}
-
-/// Reserved slot for split-with-friends (same as Android).
-struct SplitView: View {
-    var body: some View {
-        VStack(spacing: 12) {
-            Text("Split with friends").font(.title2.weight(.heavy))
-            Text("Coming soon: split any spend the app captured, see who owes whom, and settle up over UPI.")
-                .multilineTextAlignment(.center).foregroundStyle(.secondary)
-        }
-        .padding(32)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .pageBackground()
     }
 }

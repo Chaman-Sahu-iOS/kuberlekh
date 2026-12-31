@@ -22,6 +22,8 @@ final class AppModel: ObservableObject, @unchecked Sendable {
     @Published private(set) var home: UiHome?
     @Published private(set) var activity: UiActivity?
     @Published private(set) var reviewCount = 0
+    /// Payments that may be a settle-up (badge on Split).
+    @Published private(set) var settleQuestions = 0
     @Published private(set) var count = 0
     /// Bumped after every change, so open pages (details, search) reload.
     @Published private(set) var version = 0
@@ -285,6 +287,7 @@ final class AppModel: ObservableObject, @unchecked Sendable {
         let now = Self.now
         let home = ui.home(nowMillis: now, lastBackupMillis: Prefs.lastBackupAt)
         let activity = ui.activity(nowMillis: now)
+        let settle = Int(ui.split.questionCount(nowMillis: now))
         let n = Int(ui.count())
         let notice = ui.takeNotice()
         let spend = ui.spendCategories()
@@ -302,6 +305,7 @@ final class AppModel: ObservableObject, @unchecked Sendable {
             self.home = home
             self.activity = activity
             self.reviewCount = Int(activity.reviewCount)
+            self.settleQuestions = settle
             self.count = n
             self.spendCategories = spend
             self.moneyInCategories = moneyIn

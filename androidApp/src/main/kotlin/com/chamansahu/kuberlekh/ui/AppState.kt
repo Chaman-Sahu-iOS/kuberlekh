@@ -144,7 +144,10 @@ class AppState(
     var notice by mutableStateOf<String?>(null)
         private set
 
-    fun clearNotice() { notice = null; lastIgnoredId = null; lastDeleted = null }
+    fun clearNotice() {
+        notice = null; lastIgnoredId = null; lastDeleted = null
+        if (splitCanUndo) { splitCanUndo = false; host.read { uiFor(it).noticeDismissed() } }
+    }
 
     fun confirm(id: String) { host.write { it.confirm(id) } }
 
@@ -211,6 +214,7 @@ class AppState(
     /** Deletes any transaction; Undo on the snackbar puts it back. */
     fun delete(id: String) {
         val gone = host.write { it.delete(id) } ?: return
+        splitCanUndo = false
         lastIgnoredId = null
         lastDeleted = gone
         notice = "Deleted."
@@ -220,9 +224,15 @@ class AppState(
     var lastDeleted by mutableStateOf<Transaction?>(null)
         private set
 
-    val canUndo: Boolean get() = lastIgnoredId != null || lastDeleted != null
+    val canUndo: Boolean get() = lastIgnoredId != null || lastDeleted != null || (splitCanUndo && notice == splitUndoNotice)
 
     fun undo() {
+        if (splitCanUndo && notice == splitUndoNotice) {
+            host.write { uiFor(it).undo() }
+            splitCanUndo = false
+            notice = null
+            return
+        }
         val t = lastDeleted
         if (t != null) {
             host.write { it.undoDelete(t) }
@@ -231,6 +241,55 @@ class AppState(
         } else undoIgnore()
     }
     fun restore(id: String) { host.write { it.restore(id) } }
+
+    // ---- split with friends (offline; display text comes from the shared UiSplit, same as iPhone) ----
+
+    private var splitUi: com.chamansahu.kuberlekh.core.app.UiCore? = null
+    private var splitCanUndo by mutableStateOf(false)
+    /** The message Undo belongs to; another message means Undo no longer applies to the settle-up. */
+    private var splitUndoNotice: String? = null
+
+    /** Under the host lock only. */
+    private fun uiFor(e: com.chamansahu.kuberlekh.core.ExpenseEngine): com.chamansahu.kuberlekh.core.app.UiCore =
+        splitUi ?: com.chamansahu.kuberlekh.core.app.UiCore(e, offsetMinutes).also { splitUi = it }
+
+    private fun <T> splitRead(block: (com.chamansahu.kuberlekh.core.app.UiSplit) -> T): T = host.read { block(uiFor(it).split) }
+
+    private fun <T> splitWrite(block: (com.chamansahu.kuberlekh.core.app.UiSplit) -> T): T {
+        val (result, n) = host.write { e -> val u = uiFor(e); block(u.split) to u.takeNotice() }
+        if (n != null) {
+            lastDeleted = null; lastIgnoredId = null
+            splitCanUndo = n.canUndo
+            splitUndoNotice = n.text
+            notice = n.text
+        }
+        return result
+    }
+
+    fun people() = splitRead { it.people(now()) }
+    fun splitQuestionCount(): Int = splitRead { it.questionCount(now()) }
+    fun person(id: String) = splitRead { it.person(id) }
+    fun splitInfo(txnId: String) = splitRead { it.info(txnId) }
+    fun splitEditor(txnId: String) = splitRead { it.editor(txnId) }
+    fun equalShares(totalPaise: Long, others: Int): List<String> = splitRead { it.equalShares(totalPaise, others) }
+    fun yourShareText(totalPaise: Long, amounts: List<String>): String = splitRead { it.yourShareText(totalPaise, amounts) }
+    fun personNameProblem(name: String): String = splitRead { it.nameProblem(name) }
+    fun splitShareText(personId: String): String = splitRead { it.shareText(personId) }
+
+    /** Returns the new person's id, or "" when the name can't be used. */
+    fun addPerson(name: String): String = splitWrite { it.addPerson(name, now()) }
+    fun renamePerson(id: String, name: String): Boolean = splitWrite { it.renamePerson(id, name) }
+    fun removePerson(id: String): Boolean = splitWrite { it.removePerson(id) }
+    /** "" when saved, else the problem to show. */
+    fun saveSplit(txnId: String, personIds: List<String>, amounts: List<String>): String =
+        splitWrite { it.save(txnId, personIds, amounts, now()) }
+    fun addPaidForMe(personId: String, amount: String, what: String, categoryId: String, occurredAtMillis: Long): Boolean =
+        splitWrite { it.addPaidForMe(personId, amount, what, categoryId, occurredAtMillis, now()) }
+    /** "" when saved, else the problem to show. */
+    fun settle(personId: String, amount: String, theyPaid: Boolean): String = splitWrite { it.settle(personId, amount, theyPaid, now()) }
+    fun settleWithPayment(paymentId: String, personId: String): Boolean = splitWrite { it.settleWithPayment(paymentId, personId, now()) }
+    fun notASettle(paymentId: String) = splitWrite { it.notASettle(paymentId) }
+    fun removeSplitRow(dueId: String): Boolean = splitWrite { it.removeRow(dueId, now()) }
 
     /** Id of the last "Not a spend", for Undo. */
     var lastIgnoredId by mutableStateOf<String?>(null)
@@ -263,6 +322,7 @@ class AppState(
     fun ignore(id: String) {
         statusBeforeIgnore = transaction(id)?.status
         host.write { it.ignore(id) }
+        splitCanUndo = false
         lastDeleted = null
         lastIgnoredId = id
         notice = "Marked as not a spend."

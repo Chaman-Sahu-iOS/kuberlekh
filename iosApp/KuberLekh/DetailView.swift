@@ -21,6 +21,8 @@ struct DetailView: View {
     @State private var showAll = false
     @State private var confirmDelete = false
     @State private var creating = false
+    @State private var split: UiSplitInfo?
+    @State private var splitting = false
 
     var body: some View {
         Group {
@@ -52,6 +54,8 @@ struct DetailView: View {
             amountText = fresh.amountText
             when = Date(timeIntervalSince1970: TimeInterval(fresh.occurredAtMillis) / 1000)
         }
+        let tid = id
+        split = await model.read { $0.split.info(transactionId: tid) } ?? nil
         d = fresh
         loaded = true
     }
@@ -62,6 +66,7 @@ struct DetailView: View {
                 TipCard(.detail).listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
             }
             summary(d)
+            if let split, split.canSplit || split.summary != nil { splitSection(split) }
             edits(d)
             if d.showCategory { categorySection(d) }
             Section {
@@ -75,6 +80,19 @@ struct DetailView: View {
         .sheet(isPresented: $creating) {
             NewCategorySheet(moneyIn: d.moneyIn) { categoryId = $0 }.environmentObject(model)
         }
+        .sheet(isPresented: $splitting) {
+            SplitEditorSheet(transactionId: id).environmentObject(model)
+        }
+    }
+
+    /// Who shares this spend, and the button to split it (presentation lives on the Form).
+    private func splitSection(_ s: UiSplitInfo) -> some View {
+        Section {
+            if let summary = s.summary { Text(summary).font(.subheadline) }
+            if s.canSplit {
+                Button(s.summary == nil ? "Split this spend" : "Change split") { splitting = true }
+            }
+        } header: { Text("Split with friends") }
     }
 
     private func summary(_ d: UiDetail) -> some View {

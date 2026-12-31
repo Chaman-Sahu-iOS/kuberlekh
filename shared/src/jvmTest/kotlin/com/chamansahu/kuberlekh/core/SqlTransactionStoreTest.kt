@@ -9,6 +9,7 @@ import com.chamansahu.kuberlekh.core.storage.SqlCategoryRuleStore
 import com.chamansahu.kuberlekh.core.storage.SqlPendingAlertStore
 import com.chamansahu.kuberlekh.core.match.Enricher
 import com.chamansahu.kuberlekh.core.storage.SqlTransactionStore
+import com.chamansahu.kuberlekh.core.storage.SqlSplitStore
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -66,5 +67,22 @@ class SqlTransactionStoreTest {
         val t = (engine().ingest(TestData.sms("AD-SBIUPI", TestData.SBI_UPI)) as IngestResult.Created).transaction
         assertEquals("Swiggy · UDUPI CAFE", t.merchant)
         assertTrue(SqlPendingAlertStore(driver).all().isEmpty())
+    }
+
+    @Test fun splitHisaabSurvivesAReload() {
+        val driver = newDriver()
+        fun engine() = ExpenseEngine(store = SqlTransactionStore(driver), splits = SqlSplitStore(driver))
+        val e = engine()
+        val rahul = e.addPerson("Rahul", TestData.T0)!!
+        val t = e.addManual(Money.rupees(1200), "Truffles", PaymentMode.UPI, TestData.T0)
+        e.splitTransaction(t.id, mapOf(rahul.id to Money.rupees(400)), TestData.T0)
+        e.settle(rahul.id, Money.rupees(100), theyPaid = true, nowMillis = TestData.T0)
+        e.dismissSettleSuggestion("some-payment")
+        val again = engine()
+        assertEquals(Money.rupees(300), again.person(rahul.id)!!.balance)
+        assertEquals(Money.rupees(800), again.transactions().single().myShare)
+        assertEquals(3, SqlSplitStore(driver).dues().size + SqlSplitStore(driver).dismissed().size)
+        again.deleteAllData()
+        assertTrue(SqlSplitStore(driver).people().isEmpty())
     }
 }

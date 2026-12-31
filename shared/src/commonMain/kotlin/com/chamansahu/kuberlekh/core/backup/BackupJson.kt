@@ -9,6 +9,10 @@ import com.chamansahu.kuberlekh.core.model.SourceType
 import com.chamansahu.kuberlekh.core.model.Transaction
 import com.chamansahu.kuberlekh.core.model.TxnKind
 import com.chamansahu.kuberlekh.core.model.TxnStatus
+import com.chamansahu.kuberlekh.core.split.Due
+import com.chamansahu.kuberlekh.core.split.DueKind
+import com.chamansahu.kuberlekh.core.split.Person
+import com.chamansahu.kuberlekh.core.split.SplitMath
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -45,6 +49,11 @@ object BackupJson {
         })
         put("ownerNames", JsonArray(d.ownerNames.map { JsonPrimitive(it) }))
         put("deletedEventIds", JsonArray(d.deletedEventIds.map { JsonPrimitive(it) }))
+        put("people", buildJsonArray {
+            d.people.forEach { p -> add(buildJsonObject { put("id", p.id); put("name", p.name); put("at", p.createdAtMillis) }) }
+        })
+        put("dues", buildJsonArray { d.dues.forEach { add(due(it)) } })
+        put("dismissedSettles", JsonArray(d.dismissedSettles.map { JsonPrimitive(it) }))
     }.toString()
 
     /** Throws [BackupException] if this isn't a backup this version understands. */
@@ -70,6 +79,14 @@ object BackupJson {
                 }.take(CategoryCatalog.MAX_CUSTOM),
                 ownerNames = root.arr("ownerNames").mapNotNull { (it as? JsonPrimitive)?.contentOrNullSafe() },
                 deletedEventIds = root.arr("deletedEventIds").mapNotNull { (it as? JsonPrimitive)?.contentOrNullSafe() },
+                people = root.arr("people").mapNotNull { e ->
+                    val o = e as? JsonObject ?: return@mapNotNull null
+                    val id = o.str("id") ?: return@mapNotNull null
+                    val name = o.str("name")?.let(SplitMath::cleanName)?.take(SplitMath.MAX_NAME_LENGTH)?.ifEmpty { null } ?: return@mapNotNull null
+                    Person(id, name, o["at"]?.jsonPrimitive?.longOrNull ?: 0)
+                }.distinctBy { it.id }.take(SplitMath.MAX_PEOPLE),
+                dues = root.arr("dues").mapNotNull { runCatching { due(it.jsonObject) }.getOrNull() }.distinctBy { it.id },
+                dismissedSettles = root.arr("dismissedSettles").mapNotNull { (it as? JsonPrimitive)?.contentOrNullSafe() },
             )
         }.getOrElse { throw BackupException(BackupException.Reason.DAMAGED, "This backup file is damaged.") }
     }
@@ -122,6 +139,28 @@ object BackupJson {
         note = o.str("note"),
         merchantKey = o.str("merchantKey"),
         balance = o["balance"]?.jsonPrimitive?.longOrNull?.let(::Money),
+    )
+
+    private fun due(d: Due): JsonObject = buildJsonObject {
+        put("id", d.id)
+        put("person", d.personId)
+        put("amount", d.amount.paise)
+        put("kind", d.kind.name)
+        put("txn", d.txnId)
+        put("note", d.note)
+        put("at", d.atMillis)
+        d.removedAtMillis?.let { put("removedAt", it) }
+    }
+
+    private fun due(o: JsonObject) = Due(
+        id = o.str("id")!!,
+        personId = o.str("person")!!,
+        amount = Money(o["amount"]!!.jsonPrimitive.longOrNull!!),
+        kind = DueKind.valueOf(o.str("kind")!!),
+        txnId = o.str("txn"),
+        note = o.str("note"),
+        atMillis = o["at"]!!.jsonPrimitive.longOrNull!!,
+        removedAtMillis = o["removedAt"]?.jsonPrimitive?.longOrNull,
     )
 
     private fun JsonObject.str(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNullSafe()

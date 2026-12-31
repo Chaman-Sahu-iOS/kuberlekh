@@ -54,17 +54,24 @@ class UiCore(private val engine: ExpenseEngine, var offsetMinutes: Int) {
     private var lastIgnoredId: String? = null
     private var statusBeforeIgnore: TxnStatus? = null
 
+    /** Split with friends: people, shares, settle-up (same notice bar and Undo). */
+    val split: UiSplit = UiSplit(engine, this)
+
+    /** A split settle-up is now the action Undo reverts. */
+    internal fun clearUndoForSplit() { lastDeleted = null; lastIgnoredId = null; statusBeforeIgnore = null }
+
     /** The message to show after the last action (once), with Undo when it can be undone. */
     fun takeNotice(): UiNotice? {
         val n = notice ?: return null
         notice = null
-        return UiNotice(n, lastDeleted != null || lastIgnoredId != null)
+        return UiNotice(n, lastDeleted != null || lastIgnoredId != null || split.canUndo)
     }
 
     /** Clears Undo once the message is gone. */
-    fun noticeDismissed() { lastDeleted = null; lastIgnoredId = null; statusBeforeIgnore = null }
+    fun noticeDismissed() { lastDeleted = null; lastIgnoredId = null; statusBeforeIgnore = null; split.clearUndo() }
 
     fun undo() {
+        if (split.undo()) { noticeDismissed(); return }
         val t = lastDeleted
         if (t != null) engine.undoDelete(t)
         else {
@@ -302,6 +309,7 @@ class UiCore(private val engine: ExpenseEngine, var offsetMinutes: Int) {
     fun ignore(id: String) {
         statusBeforeIgnore = engine.transactions().firstOrNull { it.id == id }?.status
         engine.ignore(id)
+        split.clearUndo()
         lastDeleted = null
         lastIgnoredId = id
         notice = "Marked as not a spend."
@@ -313,6 +321,7 @@ class UiCore(private val engine: ExpenseEngine, var offsetMinutes: Int) {
 
     fun delete(id: String) {
         val gone = engine.delete(id) ?: return
+        split.clearUndo()
         lastIgnoredId = null
         lastDeleted = gone
         notice = "Deleted."

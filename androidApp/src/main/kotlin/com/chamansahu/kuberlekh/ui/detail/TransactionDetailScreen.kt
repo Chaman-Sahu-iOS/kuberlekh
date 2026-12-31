@@ -175,6 +175,9 @@ fun TransactionDetailScreen(state: AppState, id: String, contentPadding: Padding
             }
         }
 
+        // Split with friends (only spends can be split)
+        com.chamansahu.kuberlekh.ui.split.SplitSection(state, id)
+
         // Edit
         SectionCard {
             OutlinedTextField(

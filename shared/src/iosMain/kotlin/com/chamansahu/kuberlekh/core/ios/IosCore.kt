@@ -22,6 +22,7 @@ import com.chamansahu.kuberlekh.core.model.RawEvent
 import com.chamansahu.kuberlekh.core.model.SourceType
 import com.chamansahu.kuberlekh.core.storage.SqlCategoryRuleStore
 import com.chamansahu.kuberlekh.core.storage.SqlPendingAlertStore
+import com.chamansahu.kuberlekh.core.storage.SqlSplitStore
 import com.chamansahu.kuberlekh.core.storage.SqlTransactionStore
 import platform.Foundation.NSDate
 import platform.Foundation.timeIntervalSince1970
@@ -87,6 +88,7 @@ class IosCore @Throws(Throwable::class) constructor(
             store = transactions,
             rules = SqlCategoryRuleStore(d) { nowMillis() },
             enricher = Enricher(pending = SqlPendingAlertStore(d)),
+            splits = SqlSplitStore(d),
         ).also { it.log = log; it.refreshDrafts() }
     }
 

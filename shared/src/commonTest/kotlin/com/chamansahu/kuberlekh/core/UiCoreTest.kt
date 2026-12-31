@@ -217,4 +217,42 @@ class UiCoreTest {
         assertEquals("No header row with a date and amount columns was found.", ui.importStatementRows(listOf(listOf("hello")), ""))
         assertEquals("SBI ··1234", ui.knownAccounts().first().label)
     }
+
+    @Test fun splitScreensAndUndo() {
+        val e = ExpenseEngine()
+        val ui = UiCore(e, ist)
+        val now = TestData.T0 + 48 * h
+        val t = (e.ingest(sbi("TRUFFLES", 1200, 1)) as IngestResult.Created).transaction
+        val rahul = ui.split.addPerson("Rahul", now)
+        val priya = ui.split.addPerson("Priya", now)
+        assertEquals("", ui.split.addPerson("rahul", now))
+        val ed = ui.split.editor(t.id)!!
+        assertEquals(2, ed.shares.size)
+        val eq = ui.split.equalShares(ed.totalPaise, 2)
+        assertEquals(listOf("400", "400"), eq)
+        assertEquals("Your share ₹400", ui.split.yourShareText(ed.totalPaise, eq))
+        assertEquals("", ui.split.save(t.id, listOf(rahul, priya), eq, now))
+        assertEquals("Split saved. Your share is ₹400.", ui.takeNotice()!!.text)
+        assertEquals("Split with Rahul, Priya · your share ₹400", ui.split.info(t.id).summary)
+        assertEquals("₹400", ui.row(e.transactions().single()).amount)
+
+        val people = ui.split.people(now)
+        assertEquals("₹800", people.owedToYou)
+        assertEquals("owes you", people.people.first().status)
+        val d = ui.split.person(rahul)!!
+        assertEquals("400", d.settleAmountText)
+        assertEquals("Truffles · their share", d.rows.single().title)
+
+        assertEquals("", ui.split.settle(rahul, "400", theyPaid = true, nowMillis = now))
+        val n = ui.takeNotice()!!
+        assertEquals("Rahul paid you back ₹400.", n.text)
+        assertTrue(n.canUndo)
+        assertEquals("settled up", ui.split.person(rahul)!!.person.status)
+        assertEquals("Rahul paid you back · cash", ui.split.person(rahul)!!.rows.first().title)
+        // A second tap on Settle saves nothing.
+        assertEquals("Rahul doesn't owe you anything now.", ui.split.settle(rahul, "400", theyPaid = true, nowMillis = now))
+        assertEquals(2, ui.split.person(rahul)!!.rows.size)
+        ui.undo()
+        assertEquals("owes you", ui.split.person(rahul)!!.person.status)
+    }
 }

@@ -26,6 +26,14 @@ import com.chamansahu.kuberlekh.core.parse.DropReason
 import com.chamansahu.kuberlekh.core.parse.FilterResult
 import com.chamansahu.kuberlekh.core.parse.IgnoreRule
 import com.chamansahu.kuberlekh.core.parse.ParserTemplate
+import com.chamansahu.kuberlekh.core.split.Due
+import com.chamansahu.kuberlekh.core.split.DueKind
+import com.chamansahu.kuberlekh.core.split.InMemorySplitStore
+import com.chamansahu.kuberlekh.core.split.Person
+import com.chamansahu.kuberlekh.core.split.PersonBalance
+import com.chamansahu.kuberlekh.core.split.SplitMath
+import com.chamansahu.kuberlekh.core.split.SplitProblem
+import com.chamansahu.kuberlekh.core.split.SplitStore
 import com.chamansahu.kuberlekh.core.templates.BundledTemplates
 import kotlin.uuid.Uuid
 
@@ -91,6 +99,7 @@ class ExpenseEngine(
     private val store: TransactionStore = InMemoryTransactionStore(),
     private val ids: IdGenerator = IdGenerator { Uuid.random().toString() },
     private val rules: CategoryRuleStore = InMemoryCategoryRuleStore(),
+    private val splits: SplitStore = InMemorySplitStore(),
 ) {
     private val parser = AlertParser(templates)
 
@@ -626,6 +635,13 @@ class ExpenseEngine(
         val e = if (eIn.categoryId != null && CategoryCatalog.isMoneyIn(eIn.categoryId) != isMoneyIn(t)) eIn.copy(categoryId = null) else eIn
         val key = keyOf(t)
         val manual = SourceType.MANUAL in t.sourceTypes
+        val othersShare = sharesOf(id).sumOf { it.amount.paise }
+        val newAmount = e.amount?.takeIf { manual && it.paise > 0 && it.paise >= othersShare }
+        val owed = duesFor(id).firstOrNull { it.kind == DueKind.OWE }
+        if (newAmount != null && owed != null && newAmount.paise != -owed.amount.paise) {
+            splits.putDue(owed.copy(removedAtMillis = removedMark(t)))
+            splits.putDue(owed.copy(id = ids.next(), amount = Money(-newAmount.paise)))
+        }
         val newName = e.merchant?.trim()?.takeIf { it.isNotEmpty() }
         val renamed = newName != null && newName != t.merchant
         var others = 0
@@ -633,8 +649,8 @@ class ExpenseEngine(
             merchant = if (renamed) newName else t.merchant,
             categoryId = e.categoryId ?: t.categoryId,
             note = e.note?.trim()?.takeIf { it.isNotEmpty() } ?: if (e.note != null) null else t.note,
-            amount = if (manual && e.amount != null && e.amount.paise > 0) e.amount else t.amount,
-            myShare = if (manual && e.amount != null && e.amount.paise > 0) e.amount else t.myShare,
+            amount = newAmount ?: t.amount,
+            myShare = newAmount?.let { Money(it.paise - othersShare) } ?: t.myShare,
             occurredAtMillis = if (manual && e.occurredAtMillis != null) e.occurredAtMillis else t.occurredAtMillis,
             merchantKey = key,
             status = TxnStatus.CONFIRMED,
@@ -664,6 +680,10 @@ class ExpenseEngine(
         val t = store.get(id) ?: return null
         store.addDeletedEvents(t.sourceEventIds)
         store.delete(id)
+        // Its split rows go with it (kept as removed, so Undo and history stay exact).
+        val rows = duesFor(id)
+        rows.forEach { splits.putDue(it.copy(removedAtMillis = removedMark(t))) }
+        hiddenWithDeleted[id] = rows
         // Anything that pointed at it as a possible duplicate no longer has a twin.
         store.all().filter { it.possibleDuplicateOf == id }.forEach { store.upsert(it.copy(possibleDuplicateOf = null)) }
         return t
@@ -674,6 +694,7 @@ class ExpenseEngine(
         log?.info(com.chamansahu.kuberlekh.core.log.Feature.EDIT, "undo_delete")
         store.removeDeletedEvents(t.sourceEventIds)
         store.upsert(t)
+        hiddenWithDeleted.remove(t.id)?.forEach { splits.putDue(it) }
     }
 
     /**
@@ -777,6 +798,264 @@ class ExpenseEngine(
         return merged
     }
 
+    // ---------------------------------------------------------------------------------------------
+    // Split with friends (offline). Your side of the hisaab; see split/Splits.kt.
+    // ---------------------------------------------------------------------------------------------
+
+    /** Everyone in your split list with where you stand, people you have a balance with first. */
+    fun people(): List<PersonBalance> {
+        val dues = splits.dues().filter { it.active }.groupBy { it.personId }
+        return splits.people().map { p ->
+            val rows = dues[p.id].orEmpty()
+            PersonBalance(p, SplitMath.balance(rows), rows.maxOfOrNull { it.atMillis })
+        }.sortedWith(
+            compareByDescending<PersonBalance> { it.balance.paise != 0L }
+                .thenByDescending { it.lastAtMillis ?: it.person.createdAtMillis }
+                .thenBy { it.person.name.lowercase() },
+        )
+    }
+
+    fun person(id: String): PersonBalance? = people().firstOrNull { it.person.id == id }
+
+    fun personNameProblem(name: String, exceptId: String? = null): String? =
+        SplitMath.nameProblem(name, splits.people(), exceptId)
+
+    /** Adds someone to split with. Null if [personNameProblem] objects. */
+    fun addPerson(name: String, nowMillis: Long): Person? {
+        if (personNameProblem(name) != null) return null
+        log?.info(com.chamansahu.kuberlekh.core.log.Feature.SPLIT, "person_added")
+        val p = Person(ids.next(), SplitMath.cleanName(name), nowMillis)
+        splits.putPerson(p)
+        return p
+    }
+
+    fun renamePerson(id: String, name: String): Boolean {
+        val p = splits.people().firstOrNull { it.id == id } ?: return false
+        if (personNameProblem(name, exceptId = id) != null) return false
+        splits.putPerson(p.copy(name = SplitMath.cleanName(name)))
+        return true
+    }
+
+    /** Removes someone with no history. Anyone with entries stays, so no hisaab is ever lost. */
+    fun removePerson(id: String): Boolean {
+        if (splits.dues().any { it.personId == id && it.active }) return false
+        log?.info(com.chamansahu.kuberlekh.core.log.Feature.SPLIT, "person_removed")
+        splits.deletePerson(id)
+        return true
+    }
+
+    /** Active rows with one person, latest first. */
+    fun duesOf(personId: String): List<Due> =
+        splits.dues().filter { it.personId == personId && it.active }.sortedByDescending { it.atMillis }
+
+    /** Active split rows that belong to one transaction (shares, paid-for-me, or the settle-up it carried). */
+    fun duesFor(txnId: String): List<Due> = splits.dues().filter { it.txnId == txnId && it.active }
+
+    /** Who shares this spend with you (empty if it isn't split). */
+    fun sharesOf(txnId: String): List<Due> = duesFor(txnId).filter { it.kind == DueKind.SHARE }
+
+    /**
+     * `removedAt` for rows hidden by a delete or an edit, which have no clock here. Only "is it removed"
+     * is read today; a real time comes with phone-to-phone sync.
+     */
+    private fun removedMark(t: Transaction): Long = t.occurredAtMillis.coerceAtLeast(1L)
+
+    /** Whether the user can split this transaction: a spend that counts and isn't a settle-up. */
+    fun canSplit(t: Transaction): Boolean =
+        t.direction == Direction.DEBIT && t.kind == TxnKind.SPEND && t.status != TxnStatus.IGNORED && t.splitId != SETTLE_MARK &&
+            duesFor(t.id).none { it.kind == DueKind.OWE }
+
+    /**
+     * Splits a spend you paid: [shares] is each person's part (person id → amount). Your share is the
+     * rest and is what every total counts from now on. Replaces an earlier split of the same spend;
+     * an empty map removes the split. Returns a problem to show, or null when saved.
+     */
+    fun splitTransaction(txnId: String, shares: Map<String, Money>, nowMillis: Long): SplitProblem? {
+        val t = store.get(txnId) ?: return SplitProblem("This entry no longer exists.")
+        if (!canSplit(t)) return SplitProblem("Only spends can be split.")
+        val known = splits.people().map { it.id }.toSet()
+        if (shares.keys.any { it !in known }) return SplitProblem("Someone in this split was removed.")
+        if (shares.values.any { it.paise <= 0 }) return SplitProblem("Each share must be more than ₹0.")
+        val others = shares.values.sumOf { it.paise }
+        if (others > t.amount.paise) return SplitProblem("Shares add up to more than ${t.amount.format()}.")
+        log?.info(com.chamansahu.kuberlekh.core.log.Feature.SPLIT, if (shares.isEmpty()) "split_removed" else "split_saved", "people=${shares.size}")
+        sharesOf(txnId).forEach { splits.putDue(it.copy(removedAtMillis = nowMillis)) }
+        for ((personId, amount) in shares) {
+            splits.putDue(Due(
+                id = ids.next(), personId = personId, amount = amount, kind = DueKind.SHARE,
+                txnId = txnId, note = null, atMillis = t.occurredAtMillis,
+            ))
+        }
+        store.upsert(t.copy(
+            myShare = Money(t.amount.paise - others),
+            splitId = if (shares.isEmpty()) null else SPLIT_MARK,
+            // Splitting is a decision about this spend: it no longer needs a review card for that.
+            status = if (t.status == TxnStatus.DRAFT && t.categoryId != null && t.possibleDuplicateOf == null) TxnStatus.CONFIRMED else t.status,
+        ))
+        return null
+    }
+
+    /**
+     * Someone paid for you ("Rahul paid ₹300 for lunch"): adds the spend to your expenses and records
+     * that you owe them.
+     */
+    fun addPaidForMe(
+        personId: String, amount: Money, merchant: String, occurredAtMillis: Long, nowMillis: Long,
+        categoryId: String? = null, note: String? = null,
+    ): Transaction? {
+        if (splits.people().none { it.id == personId } || amount.paise <= 0) return null
+        log?.info(com.chamansahu.kuberlekh.core.log.Feature.SPLIT, "paid_for_me")
+        val t = addManual(amount, merchant, PaymentMode.CASH, occurredAtMillis, categoryId, note)
+        splits.putDue(Due(
+            id = ids.next(), personId = personId, amount = Money(-amount.paise), kind = DueKind.OWE,
+            txnId = t.id, note = null, atMillis = occurredAtMillis,
+        ))
+        return t
+    }
+
+    /** What [settle] changed, for Undo ([undoSettle]). */
+    data class Settled(val due: Due, val paymentBefore: Transaction?)
+
+    /**
+     * Records money paid back. [theyPaid]: they paid you (else you paid them). [paymentId] links the
+     * bank payment that carried it; that payment then stops counting as money received or spending
+     * (the spend was already counted when it was split or added).
+     */
+    /**
+     * Why this settle-up can't be saved, or null. Nobody can pay back more than is open (that also stops
+     * a double tap from saving the same cash payment twice).
+     */
+    fun settleProblem(personId: String, amount: Money, theyPaid: Boolean): String? {
+        val b = person(personId) ?: return "This person was removed."
+        val open = if (theyPaid) b.balance.paise else -b.balance.paise
+        return when {
+            amount.paise <= 0 -> "Enter the amount."
+            open <= 0 -> if (theyPaid) "${b.person.name} doesn't owe you anything now." else "You don't owe ${b.person.name} anything now."
+            amount.paise > open -> if (theyPaid) "${b.person.name} owes you only ${Money(open).format()}." else "You owe ${b.person.name} only ${Money(open).format()}."
+            else -> null
+        }
+    }
+
+    fun settle(personId: String, amount: Money, theyPaid: Boolean, nowMillis: Long, paymentId: String? = null, atMillis: Long? = null): Settled? {
+        val p = splits.people().firstOrNull { it.id == personId } ?: return null
+        if (settleProblem(personId, amount, theyPaid) != null) return null
+        val payment = paymentId?.let { store.get(it) ?: return null }
+        if (payment != null && payment.direction != (if (theyPaid) Direction.CREDIT else Direction.DEBIT)) return null
+        log?.info(com.chamansahu.kuberlekh.core.log.Feature.SPLIT, "settled", if (payment == null) "by=hand" else "by=payment")
+        val due = Due(
+            id = ids.next(), personId = personId, amount = Money(if (theyPaid) -amount.paise else amount.paise),
+            kind = DueKind.SETTLE, txnId = payment?.id, note = null,
+            atMillis = atMillis ?: payment?.occurredAtMillis ?: nowMillis,
+        )
+        splits.putDue(due)
+        if (payment != null) {
+            store.upsert(payment.copy(
+                kind = TxnKind.TRANSFER, status = TxnStatus.CONFIRMED, possibleDuplicateOf = null, splitId = SETTLE_MARK,
+                note = payment.note ?: if (theyPaid) "Paid back by ${p.name}" else "Paid back to ${p.name}",
+            ))
+        }
+        return Settled(due, payment)
+    }
+
+    fun undoSettle(s: Settled, nowMillis: Long) {
+        log?.info(com.chamansahu.kuberlekh.core.log.Feature.SPLIT, "undo_settle")
+        splits.putDue(s.due.copy(removedAtMillis = nowMillis))
+        s.paymentBefore?.let(store::upsert)
+    }
+
+    /** Removes one row (a mistaken settle-up). Split shares are changed from the spend instead. */
+    fun removeDue(dueId: String, nowMillis: Long): Boolean {
+        val d = splits.dues().firstOrNull { it.id == dueId && it.active } ?: return false
+        if (d.kind != DueKind.SETTLE) return false
+        log?.info(com.chamansahu.kuberlekh.core.log.Feature.SPLIT, "settle_removed")
+        splits.putDue(d.copy(removedAtMillis = nowMillis))
+        d.txnId?.let { id -> update(id) { it.copy(splitId = null, kind = if (it.direction == Direction.CREDIT) TxnKind.INCOME else TxnKind.SPEND) } }
+        return true
+    }
+
+    /** A bank payment that looks like a settle-up with one of [people] (same amount). The user decides. */
+    data class SettleSuggestion(
+        val payment: Transaction,
+        /** True: money in (they paid you). False: money out (you paid them). */
+        val theyPaid: Boolean,
+        val people: List<PersonBalance>,
+    )
+
+    /**
+     * Payments of the last 30 days whose amount matches what someone owes you (or you owe them).
+     * Only the amount is compared, so these are questions ("Paid back by Rahul?"), never automatic.
+     */
+    fun settleSuggestions(nowMillis: Long): List<SettleSuggestion> {
+        val balances = people().filter { it.balance.paise != 0L }
+        if (balances.isEmpty()) return emptyList()
+        val dues = splits.dues().filter { it.active }
+        val linked = dues.mapNotNullTo(HashSet()) { it.txnId }
+        val dismissed = splits.dismissed()
+        val from = nowMillis - REVIEW_WINDOW_DAYS * DAY_MILLIS
+        return store.all().asSequence()
+            .filter { it.occurredAtMillis >= from && it.status != TxnStatus.IGNORED && it.splitId == null }
+            .filter { it.id !in linked && it.id !in dismissed }
+            .mapNotNull { t ->
+                val theyPaid = when {
+                    t.direction == Direction.CREDIT && (t.kind == TxnKind.INCOME || t.kind == TxnKind.UNKNOWN) -> true
+                    t.direction == Direction.DEBIT && t.kind == TxnKind.SPEND && SourceType.MANUAL !in t.sourceTypes -> false
+                    else -> return@mapNotNull null
+                }
+                val matches = balances.filter { b ->
+                    if (theyPaid != (b.balance.paise > 0)) return@filter false
+                    val open = kotlin.math.abs(b.balance.paise)
+                    t.amount.paise == open || dues.any { d ->
+                        d.personId == b.person.id && d.atMillis <= t.occurredAtMillis && kotlin.math.abs(d.amount.paise) == t.amount.paise &&
+                            d.kind == (if (theyPaid) DueKind.SHARE else DueKind.OWE) &&
+                            t.amount.paise <= open
+                    }
+                }
+                if (matches.isEmpty()) null else SettleSuggestion(t, theyPaid, matches)
+            }
+            .sortedByDescending { it.payment.occurredAtMillis }
+            .toList()
+    }
+
+    /** "No" on a settle-up question: not asked again for this payment. */
+    fun dismissSettleSuggestion(paymentId: String) {
+        log?.info(com.chamansahu.kuberlekh.core.log.Feature.SPLIT, "suggestion_dismissed")
+        splits.dismiss(paymentId)
+    }
+
+    /**
+     * A plain-text summary to send the person (WhatsApp, SMS) from the share sheet: rows since you were
+     * last even, and the total. No account numbers or bank details. Null if there's nothing to send.
+     */
+    fun shareText(personId: String, dateLabel: (Long) -> String): String? {
+        val p = splits.people().firstOrNull { it.id == personId } ?: return null
+        val rows = splits.dues().filter { it.personId == personId && it.active }.sortedBy { it.atMillis }
+        if (rows.isEmpty()) return null
+        var running = 0L
+        var start = 0
+        rows.forEachIndexed { i, d -> running += d.amount.paise; if (running == 0L) start = i + 1 }
+        val open = rows.drop(start).ifEmpty { rows.takeLast(5) }
+        val total = rows.sumOf { it.amount.paise }
+        val lines = open.map { d ->
+            val what = d.txnId?.let(store::get)?.merchant?.takeIf { it.isNotBlank() }
+            val amt = Money(kotlin.math.abs(d.amount.paise)).format()
+            val text = when (d.kind) {
+                DueKind.SHARE -> "${what ?: "Shared spend"}: your share $amt"
+                DueKind.OWE -> "${what ?: "You paid for me"}: you paid $amt for me"
+                DueKind.SETTLE -> if (d.amount.paise < 0) "You paid back $amt" else "I paid back $amt"
+            }
+            "• ${dateLabel(d.atMillis)} · $text"
+        }
+        val bottom = when {
+            total > 0 -> "Total: you owe me ${Money(total).format()}"
+            total < 0 -> "Total: I owe you ${Money(-total).format()}"
+            else -> "We're settled up 👍"
+        }
+        return (listOf("Hi ${p.name}, our hisaab:") + lines + listOf("", bottom, "— sent from KuberLekh")).joinToString("\n")
+    }
+
+    /** Due rows hidden by the last [delete] of each transaction, for [undoDelete]. In memory only. */
+    private val hiddenWithDeleted = HashMap<String, List<Due>>()
+
     private fun update(id: String, change: (Transaction) -> Transaction): Transaction? =
         store.get(id)?.let(change)?.also(store::upsert)
 
@@ -789,6 +1068,9 @@ class ExpenseEngine(
         payeeNames = rules.names().toMap(),
         customCategories = rules.customCategories(),
         ownerNames = ownerNames,
+        people = splits.people(),
+        dues = splits.dues(),
+        dismissedSettles = splits.dismissed().toList(),
     )
 
     /**
@@ -802,6 +1084,8 @@ class ExpenseEngine(
         store.replaceAll(d.transactions.distinctBy { it.id })
         store.addDeletedEvents(d.deletedEventIds)
         rules.replaceAll(d.categoryRules, d.payeeNames, d.customCategories)
+        splits.replaceAll(d.people, d.dues, d.dismissedSettles)
+        hiddenWithDeleted.clear()
         CategoryCatalog.setCustom(rules.customCategories())
         setOwnerNames(d.ownerNames)
         return store.all().size
@@ -812,6 +1096,8 @@ class ExpenseEngine(
         log?.warn(com.chamansahu.kuberlekh.core.log.Feature.DATA, "delete_all", "count=${store.all().size}")
         store.clear()
         rules.clear() // also the user's own categories
+        splits.clear() // people and the split hisaab
+        hiddenWithDeleted.clear()
         CategoryCatalog.setCustom(emptyList())
         enricher.clear()
     }
@@ -917,6 +1203,11 @@ class ExpenseEngine(
 }
 
 const val REVIEW_WINDOW_DAYS = 30
+
+/** [Transaction.splitId] of a spend shared with friends. */
+const val SPLIT_MARK = "split"
+/** [Transaction.splitId] of a payment that settled a split; not spending, not money received. */
+const val SETTLE_MARK = "settle"
 
 /** Learned "keep money from this payer" rules live in the rule store under this key prefix. */
 private const val KEEP_PREFIX = "in:"
