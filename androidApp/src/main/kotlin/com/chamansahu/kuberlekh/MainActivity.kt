@@ -25,6 +25,8 @@ class MainActivity : FragmentActivity() {
     private var lockMessage by mutableStateOf<String?>(null)
     private var prompting = false
     private var onboarded by mutableStateOf(true)
+    /** A split update file opened or shared from another app; imported once the app is unlocked. */
+    private var sharedFile by mutableStateOf<android.net.Uri?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -44,6 +46,8 @@ class MainActivity : FragmentActivity() {
         locked = AppLock.shouldLock(this)
         onboarded = Onboarding.isDone(this)
         state.openFromReminder = intent?.getStringExtra(com.chamansahu.kuberlekh.reminder.Reminders.EXTRA_OPEN)
+        // Not again after a rotation (same intent): importing twice changes nothing, but would say so twice.
+        if (savedInstanceState == null) sharedFile = splitFileFrom(intent)
 
         setContent {
             KuberLekhTheme {
@@ -51,7 +55,14 @@ class MainActivity : FragmentActivity() {
                 when {
                     locked -> LockScreen(lockMessage, onUnlock = ::askToUnlock)
                     !onboarded -> OnboardingScreen(state, onFinish = { Onboarding.setDone(this); onboarded = true })
-                    else -> KuberLekhApp(state)
+                    else -> {
+                        KuberLekhApp(state)
+                        // Only here, after unlock and setup: the notice says what the update changed.
+                        androidx.compose.runtime.LaunchedEffect(sharedFile) {
+                            sharedFile?.let { state.importSplitUpdate(it) }
+                            sharedFile = null
+                        }
+                    }
                 }
             }
         }
@@ -60,6 +71,15 @@ class MainActivity : FragmentActivity() {
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         intent.getStringExtra(com.chamansahu.kuberlekh.reminder.Reminders.EXTRA_OPEN)?.let { state.openFromReminder = it }
+        splitFileFrom(intent)?.let { sharedFile = it }
+    }
+
+    /** The file in "Open with KuberLekh" (VIEW) or "Share → KuberLekh" (SEND), if any. */
+    private fun splitFileFrom(intent: android.content.Intent?): android.net.Uri? = when (intent?.action) {
+        android.content.Intent.ACTION_VIEW -> intent.data
+        android.content.Intent.ACTION_SEND ->
+            androidx.core.content.IntentCompat.getParcelableExtra(intent, android.content.Intent.EXTRA_STREAM, android.net.Uri::class.java)
+        else -> null
     }
 
     override fun onStart() {

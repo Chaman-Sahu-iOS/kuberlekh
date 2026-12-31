@@ -44,6 +44,21 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!--
+                A friend's split update (.klsplit) opened or shared from WhatsApp, Files or Quick Share, so it
+                doesn't have to be found in the file picker. The core checks the file (only a paired friend's
+                encrypted update is imported; anything else is refused and nothing changes).
+            -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" android:mimeType="application/octet-stream" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/octet-stream" />
+            </intent-filter>
         </activity>
 
         <!-- New SMS. BROADCAST_SMS means only the system can deliver this broadcast. -->
