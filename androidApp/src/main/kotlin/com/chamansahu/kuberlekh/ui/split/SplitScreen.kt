@@ -270,6 +270,10 @@ private fun SyncCard(state: AppState, d: com.chamansahu.kuberlekh.core.app.UiPer
                 Button(onClick = { send() }) { Text("Send update") }
                 OutlinedButton(onClick = { importUpdate.launch(arrayOf("*/*")) }) { Text("Import update") }
             }
+            Text(
+                "Got $name's file in WhatsApp or Files? Tap it (or Share) and choose KuberLekh: it imports straight away.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             TextButton(onClick = { state.unpair(d.person.id) }) {
                 Text(if (d.waiting) "Cancel pairing" else "Stop syncing", color = MaterialTheme.colorScheme.error)
             }

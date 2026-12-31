@@ -122,3 +122,6 @@ and every phase ends with a security gate. If a change can't meet a rule here, s
 - iPhone automatic daily backup: same `.klbackup` format; password in the Keychain (this device only),
   folder as a security-scoped bookmark; two files take turns; never replaces a backup with far fewer
   entries; never runs while the data couldn't be opened.
+- Android also accepts a split update via "Open with" / "Share → KuberLekh" (`application/octet-stream`
+  VIEW/SEND on MainActivity). It is read only after unlock and setup, up to 5 MB, through the same import:
+  anything that isn't a paired friend's encrypted update is refused and nothing changes.
