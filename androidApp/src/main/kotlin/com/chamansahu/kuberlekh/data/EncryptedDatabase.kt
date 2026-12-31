@@ -5,6 +5,7 @@ import app.cash.sqldelight.driver.android.AndroidSqliteDriver
 import com.chamansahu.kuberlekh.core.db.KuberLekhDb
 import com.chamansahu.kuberlekh.core.storage.SqlCategoryRuleStore
 import com.chamansahu.kuberlekh.core.storage.SqlPendingAlertStore
+import com.chamansahu.kuberlekh.core.storage.SqlSplitStore
 import com.chamansahu.kuberlekh.core.storage.SqlTransactionStore
 import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 import java.io.File
@@ -29,7 +30,12 @@ object EncryptedDatabase {
         private set
 
     /** Everything the engine keeps in the database. */
-    class Stores(val transactions: SqlTransactionStore, val rules: SqlCategoryRuleStore, val pending: SqlPendingAlertStore)
+    class Stores(
+        val transactions: SqlTransactionStore,
+        val rules: SqlCategoryRuleStore,
+        val pending: SqlPendingAlertStore,
+        val splits: SqlSplitStore,
+    )
 
     fun openStore(context: Context, settings: SecureSettings): Stores {
         System.loadLibrary("sqlcipher")
@@ -61,9 +67,9 @@ object EncryptedDatabase {
             name = NAME,
             factory = SupportOpenHelperFactory(key),
         )
-        // Schema upgrades (v1→2 learned rules … v7→8 SMS balance) run here automatically.
+        // Schema upgrades (v1→2 learned rules … v7→8 SMS balance, v8→9 split with friends) run here automatically.
         val transactions = SqlTransactionStore(driver) // reads all rows now, so a wrong key fails here
-        return Stores(transactions, SqlCategoryRuleStore(driver) { System.currentTimeMillis() }, SqlPendingAlertStore(driver))
+        return Stores(transactions, SqlCategoryRuleStore(driver) { System.currentTimeMillis() }, SqlPendingAlertStore(driver), SqlSplitStore(driver))
     }
 
     /**

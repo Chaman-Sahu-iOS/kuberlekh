@@ -1,0 +1,23 @@
+-- Version 8 → 9: split with friends (people, hisaab rows, dismissed settle-up questions).
+CREATE TABLE split_person (
+    id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+);
+
+CREATE TABLE split_due (
+    id TEXT NOT NULL PRIMARY KEY,
+    person_id TEXT NOT NULL,
+    amount_paise INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    txn_id TEXT,
+    note TEXT,
+    at_millis INTEGER NOT NULL,
+    removed_at INTEGER
+);
+
+CREATE INDEX split_due_person ON split_due(person_id);
+
+CREATE TABLE split_dismissed (
+    txn_id TEXT NOT NULL PRIMARY KEY
+);

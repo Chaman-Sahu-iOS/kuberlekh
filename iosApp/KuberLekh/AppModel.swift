@@ -22,6 +22,8 @@ final class AppModel: ObservableObject, @unchecked Sendable {
     @Published private(set) var home: UiHome?
     @Published private(set) var activity: UiActivity?
     @Published private(set) var reviewCount = 0
+    /// Payments that may be a settle-up (badge on Split).
+    @Published private(set) var settleQuestions = 0
     @Published private(set) var count = 0
     /// Bumped after every change, so open pages (details, search) reload.
     @Published private(set) var version = 0
@@ -47,6 +49,8 @@ final class AppModel: ObservableObject, @unchecked Sendable {
 
     @Published var tab: AppTab = .home
     @Published var showSettings = false
+    /// Opens the one file picker for a friend's split update (on the Split tab), from any split screen.
+    @Published var splitImportRequested = false
 
     /// One model for the whole app process: the screens and the "Log bank message" action (which can
     /// run in the background without the screens) share the same engine and queue.
@@ -146,6 +150,93 @@ final class AppModel: ObservableObject, @unchecked Sendable {
     func csvFile() async -> Data {
         log("backup", "csv")
         return await read { IosBackup.shared.csv(ui: $0) } ?? Data()
+    }
+
+    // MARK: - Automatic daily backup (AutoBackup.swift)
+
+    /// Writes the automatic backup when a day has passed (the app came to the front), or now if [force].
+    /// Never runs while saved data couldn't be opened, and never replaces a much bigger backup.
+    func autoBackupIfDue(force: Bool = false) {
+        let now = Self.now
+        guard AutoBackup.isOn, force || AutoBackup.due(now: now), ready, failure == nil,
+              let password = SecureStore.autoBackupPassword() else { return }
+        let names = SecureStore.ownerNames()
+        Task {
+            let made: Result<(Data, Int), Error>? = await read { ui in
+                Result {
+                    let count = Int(ui.count())
+                    if let reason = AutoBackup.pauseReason(count: count, force: force) { throw AutoBackupPause(message: reason) }
+                    if count == 0 && !force { throw AutoBackupPause(message: "") } // nothing to protect yet
+                    let data = try IosBackup.shared.save(ui: ui, password: password, ownerNames: names, nowMillis: now, crypto: IosBackupCrypto())
+                    return (data, count)
+                }
+            }
+            switch made {
+            case .success(let (data, count)):
+                do {
+                    try AutoBackup.write(data)
+                    AutoBackup.markDone(now: now, count: count)
+                    Prefs.lastBackupAt = now
+                    log("backup", "auto_saved")
+                    if force { perform { $0.say(text: "Backup saved to your folder.") } }
+                } catch {
+                    log("backup", "auto_failed", "step=write", level: "WARN")
+                    let text = (error as? LocalizedError)?.errorDescription ?? "Automatic backup didn't finish. It will try again next time."
+                    perform { $0.say(text: text) }
+                }
+            case .failure(let error as AutoBackupPause):
+                if !error.message.isEmpty {
+                    log("backup", "auto_paused", level: "WARN")
+                    perform { $0.say(text: error.message) }
+                }
+            case .failure:
+                log("backup", "auto_failed", "step=seal", level: "WARN")
+            case nil:
+                break
+            }
+        }
+    }
+
+    // MARK: - Split sync with a friend's phone (no internet)
+
+    /// A new pairing code to show; nothing is kept until `splitEnterCode`.
+    func splitNewCode() async -> String {
+        await read { IosSplit.shared.newPairCode(ui: $0, crypto: IosBackupCrypto()) } ?? ""
+    }
+
+    /// Keeps a pairing code (shown here and scanned by the friend, or scanned/typed from theirs). "" or the problem.
+    func splitEnterCode(_ personId: String, _ code: String) async -> String {
+        await change { IosSplit.shared.enterPairCode(ui: $0, personId: personId, code: code, crypto: IosBackupCrypto()) } ?? "Couldn't pair. Try again."
+    }
+
+    /// The encrypted update for this friend, written to a temporary file to share; nil if not paired.
+    func splitUpdateFile(_ personId: String) async -> URL? {
+        let now = Self.now
+        guard let data = await change({ IosSplit.shared.exportFile(ui: $0, personId: personId, nowMillis: now, crypto: IosBackupCrypto()) }),
+              !data.isEmpty else { return nil }
+        let name = await read { $0.split.exportFileName(nowMillis: now) } ?? "kuberlekh-update.klsplit"
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("split", isDirectory: true)
+        try? FileManager.default.removeItem(at: dir) // only older update files live here
+        do {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            let url = dir.appendingPathComponent(name)
+            try data.write(to: url, options: [.atomic, .completeFileProtection])
+            return url
+        } catch {
+            return nil
+        }
+    }
+
+    /// Imports a friend's update picked in Files; the notice says what changed (or what's wrong).
+    func importSplitUpdate(_ url: URL) {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        guard size <= 5 * 1024 * 1024, let data = try? Data(contentsOf: url) else {
+            perform { $0.say(text: "Couldn't read that file.") }
+            return
+        }
+        perform { _ = IosSplit.shared.importFile(ui: $0, file: data, nowMillis: Self.now, crypto: IosBackupCrypto()) }
     }
 
     /// After the backup file was saved where you chose.
@@ -285,6 +376,7 @@ final class AppModel: ObservableObject, @unchecked Sendable {
         let now = Self.now
         let home = ui.home(nowMillis: now, lastBackupMillis: Prefs.lastBackupAt)
         let activity = ui.activity(nowMillis: now)
+        let settle = Int(ui.split.questionCount(nowMillis: now))
         let n = Int(ui.count())
         let notice = ui.takeNotice()
         let spend = ui.spendCategories()
@@ -302,6 +394,7 @@ final class AppModel: ObservableObject, @unchecked Sendable {
             self.home = home
             self.activity = activity
             self.reviewCount = Int(activity.reviewCount)
+            self.settleQuestions = settle
             self.count = n
             self.spendCategories = spend
             self.moneyInCategories = moneyIn
@@ -348,6 +441,9 @@ final class AppModel: ObservableObject, @unchecked Sendable {
 }
 
 /// Small, non-personal settings (seen-tips flags, last backup time). No amounts, names or messages.
+/// A reason the automatic backup didn't run (shown when not empty).
+struct AutoBackupPause: Error { let message: String }
+
 enum Prefs {
     private static let d = UserDefaults.standard
 

@@ -31,6 +31,8 @@ fun Transaction.moneyRole(): MoneyRole = when {
 /** Short tag shown under the amount for anything that isn't a plain spend, or null for spends. */
 fun Transaction.moneyTag(): String? = when {
     status == TxnStatus.IGNORED -> "Not a spend"
+    splitId == com.chamansahu.kuberlekh.core.SETTLE_MARK -> "Settle-up · not counted"
+    kind == TxnKind.SPEND && myShare.paise < amount.paise -> "Your share of ${amount.format()}"
     kind == TxnKind.SPEND -> null
     kind == TxnKind.REFUND -> "Refund"
     moneyRole() == MoneyRole.RECEIVED -> "Received"

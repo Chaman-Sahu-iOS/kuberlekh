@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KuberLekh privacy policy</title>
+<style>
+body{font-family:-apple-system,system-ui,Segoe UI,Roboto,sans-serif;max-width:760px;margin:0 auto;padding:24px;line-height:1.55;color:#1d2433}
+h1{font-size:1.8rem} h2{font-size:1.2rem;margin-top:2rem}
+table{border-collapse:collapse;width:100%;font-size:.92rem} th,td{border:1px solid #d8dce6;padding:8px;vertical-align:top;text-align:left}
+th{background:#f3f5fa} code{background:#f3f5fa;padding:1px 4px;border-radius:4px}
+@media (prefers-color-scheme:dark){body{background:#12151c;color:#e6e8ee} th,code{background:#1f2430} th,td{border-color:#333a48}}
+</style>
+</head>
+<body>
+<h1>KuberLekh privacy policy</h1>
+<p><em>Last updated: 31 December 2026</em></p>
+<p>KuberLekh (&quot;the app&quot;) is a personal expense tracker made by Chaman Lal Sahu (&quot;we&quot;). This policy explains what the app does with your information. In short: <strong>everything stays on your phone. We never receive, collect, sell or share any of your data.</strong></p>
+<h2>The app works without internet</h2>
+<p>The Android app has no internet permission, and the iPhone app sends nothing to us or anyone else. There is no account, no server, no advertising and no third-party analytics. We cannot see your data.</p>
+<h2>What the app reads, and why</h2>
+<p>All of this is read and kept only on your phone, in a database encrypted with a key stored in your phone&#x27;s secure hardware (Android Keystore / iOS Keychain).</p>
+<table><thead><tr><th>What</th><th>Why</th><th>When</th></tr></thead><tbody>
+<tr><td><strong>Bank SMS</strong> (Android, <code>READ_SMS</code>, <code>RECEIVE_SMS</code>)</td><td>To record your spends and money received automatically from your bank&#x27;s transaction alerts</td><td>Only after you turn on SMS capture in Settings. Only messages from bank and payment sender IDs are read; personal messages are skipped. The message text is not stored: only the amount, date, payee, account&#x27;s last 4 digits and balance are kept</td></tr>
+<tr><td><strong>Payment app notifications</strong> (Android, optional)</td><td>To catch payments your bank doesn&#x27;t send an SMS for</td><td>Only if you allow notification access in Android settings; only from a list of payment and banking apps</td></tr>
+<tr><td><strong>Bank email notifications</strong> (Android, optional)</td><td>Same, for banks that alert by email</td><td>Only if you turn it on; only notifications from bank senders. The app never signs in to your email</td></tr>
+<tr><td><strong>Bank messages you pass in from Shortcuts</strong> (iPhone, optional)</td><td>iPhone apps can&#x27;t read SMS; the Shortcuts automation you set up hands the bank message to the app</td><td>Only if you set up the automation</td></tr>
+<tr><td><strong>Bank statements you import</strong> (CSV / Excel)</td><td>To add payments that had no alert</td><td>Only the file you pick; it is read once and not kept</td></tr>
+<tr><td><strong>What you type</strong></td><td>Cash spends, notes, categories, names of people you split costs with, names on your bank accounts</td><td>When you enter them</td></tr>
+<tr><td><strong>Camera</strong> (optional)</td><td>To scan a friend&#x27;s KuberLekh pairing QR code for split sync</td><td>Only when you tap &quot;Scan QR code&quot;. Frames are read on the phone and never saved or sent</td></tr>
+<tr><td><strong>Notifications</strong> (optional)</td><td>A daily reminder to add cash spends</td><td>Only if you turn the reminder on</td></tr>
+<tr><td><strong>Face ID / fingerprint</strong> (optional)</td><td>App lock</td><td>Handled by your phone; the app never sees your biometric data</td></tr>
+</tbody></table>
+<h2>Sharing that you start</h2>
+<p>The app never sends anything by itself. These files are created only when you ask, and you choose where they go:</p>
+<ul><li><strong>Backup</strong> (<code>.klbackup</code>): locked with a password you choose (AES-256). Optional automatic daily backup writes it to a folder you pick.</li><li><strong>Spreadsheet</strong> (CSV): not locked; the app warns you before exporting.</li><li><strong>Split update</strong> (<code>.klsplit</code>): your split entries with one friend (payee names, dates, amounts), encrypted so only your paired friend&#x27;s phone can open it. You send it with an app of your choice.</li><li><strong>Split summary text</strong>: plain text you send to a friend from the share sheet.</li></ul>
+<h2>On-device usage log</h2>
+<p>To help fix problems, the app keeps a usage log on your phone (which screens and features were used, which bank sender formats were not recognised). It contains no amounts, names, message text or account numbers, never leaves the phone, and you can view, export or clear it in Settings → Analytics &amp; logs.</p>
+<h2>Keeping and deleting your data</h2>
+<p>Your data stays until you delete it. Settings → <strong>Delete all data</strong> removes everything from the app; uninstalling the app removes it too. Backups and other files you saved elsewhere are yours to delete. Since we hold no data, there is nothing for us to delete or hand over.</p>
+<h2>Children</h2>
+<p>KuberLekh is meant for adults managing their own money and is not directed at children.</p>
+<h2>Changes</h2>
+<p>If this policy changes, the new version will be posted at this address with a new date. If the app ever needs internet (for example optional sync), it will ask you first and this policy will say exactly what is sent.</p>
+<h2>Contact</h2>
+<p>Questions: <a href="mailto:chamansahu.dev@gmail.com">chamansahu.dev@gmail.com</a></p>
+</body>
+</html>

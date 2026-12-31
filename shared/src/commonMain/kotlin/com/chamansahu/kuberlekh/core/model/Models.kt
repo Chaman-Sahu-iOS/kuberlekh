@@ -79,7 +79,7 @@ data class ParsedAlert(
 data class Transaction(
     val id: String,
     val amount: Money,
-    /** Your share after a split (Phase 2). Equal to [amount] until then; all analytics use this. */
+    /** Your share after a split with friends (equal to [amount] when not split); all totals use this. */
     val myShare: Money,
     val direction: Direction,
     val kind: TxnKind,
@@ -96,7 +96,7 @@ data class Transaction(
     val confidence: Double,
     /** Set when the matcher was unsure; the review screen asks "Duplicate?". */
     val possibleDuplicateOf: String? = null,
-    /** Reserved for Phase 2 split-with-friends. */
+    /** [com.chamansahu.kuberlekh.core.SPLIT_MARK] for a split spend, [com.chamansahu.kuberlekh.core.SETTLE_MARK] for a settle-up payment. */
     val splitId: String? = null,
     /** A merchant message (order paid / refund processed) has already named this transaction. */
     val enriched: Boolean = false,

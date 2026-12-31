@@ -27,10 +27,12 @@ struct RootView: View {
         .blur(radius: scenePhase == .active ? 0 : 24)
         .onChange(of: scenePhase) { _, phase in
             lock.scene(phase)
-            if phase == .active { model.retryOpenIfNeeded() }
+            if phase == .active { model.retryOpenIfNeeded(); model.autoBackupIfDue() }
         }
         // Which screens are used (analytics, on this phone only).
         .onChange(of: model.tab) { _, t in model.log("screen", "\(t)") }
+        // Daily automatic backup also runs once the data has opened after launch.
+        .onChange(of: model.ready) { _, ready in if ready { model.autoBackupIfDue() } }
         .onChange(of: model.showSettings) { _, open in if open { model.log("screen", "settings") } }
         // The daily reminder was tapped: open Add.
         .onReceive(NotificationCenter.default.publisher(for: Reminders.openAdd)) { _ in
@@ -53,6 +55,7 @@ struct RootView: View {
                 .tag(AppTab.add)
             NavigationStack { SplitView() }
                 .tabItem { Label("Split", systemImage: "person.2") }
+                .badge(model.settleQuestions)
                 .tag(AppTab.split)
             NavigationStack { InsightsView() }
                 .tabItem { Label("Insights", systemImage: "chart.pie") }
@@ -106,19 +109,5 @@ struct NoticeBar: View {
             .transition(.move(edge: .bottom).combined(with: .opacity))
             .animation(.easeOut(duration: 0.2), value: n.text)
         }
-    }
-}
-
-/// Reserved slot for split-with-friends (same as Android).
-struct SplitView: View {
-    var body: some View {
-        VStack(spacing: 12) {
-            Text("Split with friends").font(.title2.weight(.heavy))
-            Text("Coming soon: split any spend the app captured, see who owes whom, and settle up over UPI.")
-                .multilineTextAlignment(.center).foregroundStyle(.secondary)
-        }
-        .padding(32)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .pageBackground()
     }
 }

@@ -28,8 +28,11 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // SECURITY: block screenshots and hide content in the recent-apps switcher.
-        window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
+        // SECURITY: block screenshots and hide content in the recent-apps switcher. Only the
+        // "KuberLekh Dev" build (debuggable, used for testing) allows screenshots; release never does.
+        if ((applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) == 0) {
+            window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
+        }
         enableEdgeToEdge()
 
         val now = System.currentTimeMillis()

@@ -1,0 +1,10 @@
+-- Version 9 → 10: split sync between two phones (pairing key, friend's phone, imported rows, this phone's id).
+ALTER TABLE split_person ADD COLUMN pair_key TEXT;
+ALTER TABLE split_person ADD COLUMN peer_device TEXT;
+ALTER TABLE split_person ADD COLUMN synced_at INTEGER;
+ALTER TABLE split_due ADD COLUMN origin TEXT;
+ALTER TABLE split_due ADD COLUMN twin_of TEXT;
+CREATE TABLE split_meta (
+    key TEXT NOT NULL PRIMARY KEY,
+    value TEXT NOT NULL
+);

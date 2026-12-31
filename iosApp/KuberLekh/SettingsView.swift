@@ -36,6 +36,7 @@ struct SettingsView: View {
             } header: { Text("App tour") } footer: { Text("See the guided tour on Home and the tip on each screen again.") }
             StatementSection()
             BackupSection()
+            AutoBackupSection()
             DataSection()
             Section {
                 Text("On the Add screen, use the microphone on the keyboard to dictate. KuberLekh needs no microphone permission, never records audio and only gets the text, which you check before saving.")
@@ -432,11 +433,60 @@ private struct BackupSection: View {
 }
 
 /// Asks for the backup password (twice when saving). The password is never stored.
+/// Automatic daily backup to a folder (same as Android): pick a folder once, set a password.
+private struct AutoBackupSection: View {
+    @EnvironmentObject private var model: AppModel
+    @State private var on = AutoBackup.isOn
+    @State private var picking = false
+    @State private var folder: URL?
+    @State private var problem: String?
+
+    var body: some View {
+        Section {
+            Toggle("Automatic daily backup", isOn: Binding(get: { on }, set: { want in
+                if want { picking = true } else { AutoBackup.turnOff(); on = false; model.log("backup", "auto_off") }
+            }))
+            // Presentations on this one row (a Section would copy them onto every row).
+            .fileImporter(isPresented: $picking, allowedContentTypes: [.folder]) { result in
+                if case .success(let url) = result { folder = url }
+            }
+            .sheet(item: Binding(get: { folder.map(PickedFolder.init) }, set: { if $0 == nil { folder = nil } })) { picked in
+                BackupPasswordSheet(confirmTwice: true, restore: false, auto: true) { pw in
+                    problem = AutoBackup.turnOn(folder: picked.url, password: pw)
+                    folder = nil
+                    on = AutoBackup.isOn
+                    if on {
+                        model.log("backup", "auto_on")
+                        model.autoBackupIfDue(force: true)
+                    }
+                }
+                .environmentObject(model)
+            }
+            .alert("Couldn't turn it on", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
+                Button("OK", role: .cancel) { problem = nil }
+            } message: { Text(problem ?? "") }
+            if on {
+                if let name = AutoBackup.folderName { LabeledContent("Folder", value: name).font(.footnote) }
+                Button("Back up now") { model.autoBackupIfDue(force: true) }
+            }
+        } footer: {
+            Text("About once a day, when you open the app, a locked backup is saved to the folder you pick (iCloud Drive, On My iPhone or a USB drive). Two files take turns, and a backup is never replaced by one with far fewer entries.")
+        }
+    }
+
+    private struct PickedFolder: Identifiable {
+        let url: URL
+        var id: String { url.path }
+    }
+}
+
 private struct BackupPasswordSheet: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
     let confirmTwice: Bool
     let restore: Bool
+    /// For the automatic daily backup: the password is kept in the Keychain.
+    var auto = false
     let done: (String) -> Void
 
     @State private var password = ""
@@ -460,13 +510,15 @@ private struct BackupPasswordSheet: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(restore
                              ? "Everything on this iPhone (transactions, learned payees, your categories and names) will be replaced by the backup. This can't be undone."
+                             : auto
+                             ? "Kept in this iPhone's Keychain so the daily backup can run. You'll need it to restore on another phone: write it down somewhere safe."
                              : "You'll need it to restore. It isn't saved anywhere, so if you forget it the backup can't be opened.")
                         if confirmTwice && !password.isEmpty && !problem.isEmpty { Text(problem).foregroundStyle(Theme.bad) }
                         if confirmTwice && !again.isEmpty && again != password { Text("Passwords don't match").foregroundStyle(Theme.bad) }
                     }
                 }
             }
-            .navigationTitle(restore ? "Restore backup?" : "Password for this backup")
+            .navigationTitle(restore ? "Restore backup?" : auto ? "Password for daily backups" : "Password for this backup")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }

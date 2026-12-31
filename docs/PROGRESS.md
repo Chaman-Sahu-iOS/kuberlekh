@@ -12,29 +12,32 @@ Update it at the end of every working session (newest entry on top of the log).
 
 ## Where we are (updated 31 Dec 2026)
 
-**Everything through PR #35 is on `main`** (checked 31 Dec: every feature file below is present, 191 core tests pass, no private files tracked, git history uses only `Chaman-Sahu-iOS` with the GitHub noreply email). Android and iPhone apps both run on the shared core. **Gate 1 passed:** 99.9% of bank/card/wallet SMS in Chaman's real data parse correctly, 0 wrong.
+**Everything through PR #38 is on `main`**; split with friends (offline + phone-to-phone sync) is on `feature/offline-split` → `feature/split-sync` (checked 31 Dec: 210 core tests pass, no private files tracked, git history uses only `Chaman-Sahu-iOS` with the GitHub noreply email). Android and iPhone apps both run on the shared core. **Gate 1 passed:** 99.9% of bank/card/wallet SMS in Chaman's real data parse correctly, 0 wrong.
 
 | Area | Status |
 | --- | --- |
-| Shared KMP core (filter, parser, matcher, enricher, categorizer, learning, self-transfer, insights, search, backup, money roles, balance gaps, statement import, display layer `core/app`, analytics `core/log`) | Done, **191 core tests** passing |
+| Shared KMP core (filter, parser, matcher, enricher, categorizer, learning, self-transfer, insights, search, backup, money roles, balance gaps, statement import, display layer `core/app`, analytics `core/log`, split with friends `core/split`) | Done, **210 core tests** passing |
 | Parser templates (`parser-templates/v1/templates.json`) | 110 templates (103 verified on real SMS; 30 merchant `enrich`) + 48 ignore rules |
-| Encrypted storage (SQLDelight + SQLCipher) | Android (Keystore-wrapped key) and iPhone (Keychain key, this device only); schema **v8**. **Never deleted on an open error**: kept aside and recovered later |
+| Encrypted storage (SQLDelight + SQLCipher) | Android (Keystore-wrapped key) and iPhone (Keychain key, this device only); schema **v10** (v9 split tables, v10 split sync). **Never deleted on an open error**: kept aside and recovered later |
 | Capture | Android: bank SMS (6-month import + live), optional payment-app notifications and bank email alerts. iPhone: "Log bank message" Shortcuts action (Rs / INR / ₹ automations) with guided setup and "Did it work?" check. Both: bank statement import (CSV / .xlsx) |
 | Review, categories, spending rules | As before: ask only when unsure, learn per payee/payer; only spends count, only shop refunds reduce them; Money in kept separate |
-| Screens (both apps) | Home, Activity (review, search + filters), Add, transaction page, Insights (trend, pace, day by day, donut, payees, methods, Money in), Split placeholder, Settings, Analytics & logs, bubble tour on Home |
+| Screens (both apps) | Home, Activity (review, search + filters), Add, transaction page, Insights (trend, pace, day by day, donut, payees, methods, Money in), Split (people, split a spend, settle-up, send summary), Settings, Analytics & logs, bubble tour on Home |
 | Backup & export | `.klbackup` (AES-256-GCM + PBKDF2 600k), same file on both phones; CSV. Android: **automatic daily backup** to a chosen folder (never replaces a backup with a much smaller one) |
 | Security | App lock (Android biometric/PIN, iPhone Face ID/passcode, 30 s), no INTERNET permission, OS backups off, raw SMS never stored, analytics on the phone only with no personal data |
 | Builds | Android release (everyday) and "KuberLekh Dev" (`.debug`, testing) install side by side; Firebase App Distribution for friends (Play Protect blocks SMS apps sideloaded in India). iPhone via Xcode + XcodeGen (close Xcode before `xcodegen generate`; JDK 21) |
 | App icon | Ledger + ₹ written by a pen; Android adaptive + themed, iPhone AppIcon |
-| Backend / sync / split / Account Aggregator | Not started (later; would need internet and, for AA, a regulated partner) |
+| Split with friends | **Offline, built 31 Dec** (branch `feature/offline-split`, needs device testing): split any spend (equal or exact), your share counts in totals, "Someone paid for me", settle by hand or by a matching UPI payment (always asked), text summary via share sheet, Undo, in backups |
+| Split sync between phones (no internet) | **Built 31 Dec** (branch `feature/split-sync`, needs two-phone testing): one "Pair with <name>'s phone" screen (QR or 20-character code; paired only after the first update from their phone), encrypted `.klsplit` update sent via Quick Share / AirDrop / WhatsApp, merge by id, same payment on both phones kept once |
+| Backend / Account Aggregator / email capture | Not started. Internet features (group sync, email, AA) only in a later opt-in version |
 
 ## Next steps (in order)
 
 1. **Chaman:** run the iPhone bank SMS automations for a week on the personal iPhone (nothing missed or doubled); try a real statement import on iPhone.
 2. **Android:** install the release build for everyday use, restore a backup / Import last 6 months, turn on Automatic daily backup.
 3. Check Analytics & logs → Capture after a few days: any sender with "not recognised" needs a template.
-4. iPhone automatic backup (same as Android), then polish (accessibility, Dynamic Type).
-5. **Phase 2 (Split):** a friend paying back their share should lower "your share" of that bill (user links it), not offset total spending.
+4. iPhone polish (accessibility, Dynamic Type). iPhone automatic daily backup is built (31 Dec).
+5. **Split:** test on both phones (split, settle from a UPI credit, summary, backup + restore), then sync between an Android and an iPhone: pair, send updates both ways, settle in cash on both, undo a split.
+6. **Play Console** (account created 31 Dec, personal): internal test first; closed test with 12+ testers for 14 days before production; privacy policy URL, Data safety, SMS Permissions Declaration ("SMS-based money management").
 
 ## Open items / blockers
 
@@ -73,6 +76,29 @@ adb pair <ip>:<pair-port>   &&   adb connect <ip>:<connect-port>
 Working rules: security at every step (`docs/SECURITY.md`); no permission before its feature; all money logic in `shared/` (never in UI code); amounts are integer paise; templates are JSON data, regenerate the Kotlin copy with `tools/gen_bundled_templates.py` after edits.
 
 ## Log (newest first)
+
+### 31 Dec 2026 (pairing fix, conflicts cleaned)
+- Bug: "Show my code" saved the pairing at once, so closing the code still showed "Paired". Now one "Pair with <name>'s phone" screen: shows your QR + code (kept only on Done), or scan / type theirs (then your first update is sent at once). States: not paired / almost paired (Cancel pairing) / paired (after their first update is imported). 210 core tests.
+- `PROGRESS.md` had leftover `<<<<<<< Updated upstream` markers from a stash pop committed in 47e9dd8; cleaned. Old stash `stash@{0}` (WIP on docs/status-31-dec) is already in the commits and can be dropped.
+
+### 31 Dec 2026 (QR pairing, one import button on iPhone, iPhone daily backup, Play Store kit)
+- **QR pairing:** the code screen shows a QR (`KUBERLEKH-PAIR:<code>`); "Scan QR code" on the other phone. Android: ZXing draws and reads, CameraX shows the camera (CAMERA asked only on Scan); iPhone: Core Image + AVFoundation (`QRScanner.swift`, camera text in `project.yml`). Google's code scanner was rejected because ML Kit sends usage data to Google. Manifest now removes INTERNET even if a library adds it.
+- **iPhone:** one split file picker (Split tab), the person page asks for it (`model.splitImportRequested`).
+- **iPhone automatic daily backup** (`AutoBackup.swift`): Settings toggle → pick a folder → password (Keychain); runs when the app comes to the front, two files take turns, never replaces a much bigger backup, "Back up now".
+- **Play Store kit** `docs/play/`: privacy policy (md + html to host), Data safety answers ("No data collected"), SMS declaration text + video plan, store listing (name must be ≤30 chars: "KuberLekh: Expense Tracker"). Contact: chamansahu.dev@gmail.com. Host `privacy-policy.html` as `index.html` in the public repo `kuberlekh-site` (GitHub Pages).
+
+### 31 Dec 2026 (split sync between two phones, no internet)
+- `split/SplitSync.kt`: pairing code (20 chars Crockford base32, 100 bits) → AES-256 key (PBKDF2 200k); `.klsplit` file `KLSP | v1 | sender id | IV | AES-GCM` with header as AAD; rows mirrored on import (their share = your "they paid for you"), merged by id, old/repeated files change nothing, same payment on both phones kept once (`twin_of`, same kind + amount within 3 days).
+- Engine: `startPairing`, `enterPairCode`, `unpair`, `exportSplitFile`, `importSplitFile`; a friend's split adds your share as a manual spend ("Split by <name>"); a friend's rows are read-only here. Schema v10 (`9.sqm`: pair key, friend's phone, synced time, row origin, twin, `split_meta` device id); in backups.
+- Screens: person page "Sync with <name>'s phone" (Show my code / Enter their code, Send update, Import update, Pair again, Stop syncing); Split tab "Import a friend's update". Android shares through a FileProvider (`cache/split/` only); iPhone through the share sheet.
+- 209 core tests pass (7 new in `SplitSyncTest`), SQLite round trip covers the new columns.
+
+### 31 Dec 2026 (split with friends, offline)
+- `core/split`: people, add-only hisaab rows (`Due`: SHARE / OWE / SETTLE, `removedAt` instead of delete, so history is safe and two phones can merge later). Schema v9 (`Split.sq`, `8.sqm`), `SqlSplitStore`, in backups (optional fields).
+- Engine: `splitTransaction` sets `myShare` (all totals already use it), `addPaidForMe`, `settle` (a linked payment becomes a not-counted settle-up), `settleSuggestions` (amount match, last 30 days, always asked), `shareText`, delete/undo keeps splits right, editing a manual amount keeps shares right.
+- `core/app/UiSplit` (both apps): Split tab, person page (settle up, send summary, rows), split editor on the transaction page, badge for settle-up questions. Android: `ui/split/*`; iPhone: `SplitView.swift` (run `xcodegen generate` for the new file).
+- Offline sync research: Nearby Connections is Android-only, Multipeer is Apple-only, local Wi-Fi needs the INTERNET permission; chosen: QR pairing + encrypted file through the share sheet.
+- 202 core tests pass (11 new), plus a SQLite round trip in `jvmTest`.
 
 ### 30 Dec 2026 (app tour with bubbles on Home)
 - Chaman found two walkthroughs in a row (first-run setup, then full-screen welcome pages) and asked for an in-app tutorial with bubble messages once Home is reached. The welcome pages are no longer shown. Instead, on first reaching Home (and from Settings → "Show the app tour again") the screen dims and a bubble points at each part in turn: month total, daily bars, To review (if shown), Activity / Add / Insights tabs, and "Me". Next, Skip, or tap anywhere. Same steps and words on Android (`ui/tour/CoachTour.kt`, targets marked with `Modifier.coachTarget`) and iPhone (`CoachTour.swift`; tab bar positions worked out from the screen size). The Home tip card is skipped after the tour (same message); other screens keep their one-time tips. First-run setup (SMS access, names) is unchanged.

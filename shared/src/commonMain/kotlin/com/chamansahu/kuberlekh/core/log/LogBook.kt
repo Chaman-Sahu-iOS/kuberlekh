@@ -22,16 +22,18 @@ object Feature {
     const val BACKUP = "backup"       // save / restore / automatic backup / CSV
     const val DATA = "data"           // database open, kept aside, recovered, delete all
     const val SETTINGS = "settings"   // names, categories, lock, reminder
+    const val SPLIT = "split"         // split with friends, settle up, share summary
     const val SCREEN = "screen"       // which screens are opened
     const val APP = "app"             // start, errors
 
-    val all = listOf(CAPTURE, REVIEW, ADD, EDIT, STATEMENT, BACKUP, DATA, SETTINGS, SCREEN, APP)
+    val all = listOf(CAPTURE, REVIEW, ADD, EDIT, SPLIT, STATEMENT, BACKUP, DATA, SETTINGS, SCREEN, APP)
 
     fun label(f: String): String = when (f) {
         CAPTURE -> "Capture"
         REVIEW -> "Review"
         ADD -> "Add"
         EDIT -> "Edit"
+        SPLIT -> "Split"
         STATEMENT -> "Statement"
         BACKUP -> "Backup"
         DATA -> "Data"

@@ -1,0 +1,77 @@
+-- Split with friends (offline). People you split with and your hisaab with them.
+-- Rows are never rewritten: a changed or undone row gets removed_at, so history and merging stay exact.
+CREATE TABLE split_person (
+    id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    -- Shared key with the friend's phone (hex, from the pairing code). Secret.
+    pair_key TEXT,
+    peer_device TEXT,
+    synced_at INTEGER
+);
+
+CREATE TABLE split_due (
+    id TEXT NOT NULL PRIMARY KEY,
+    person_id TEXT NOT NULL,
+    -- > 0: they owe you; < 0: you owe them. Paise.
+    amount_paise INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    txn_id TEXT,
+    note TEXT,
+    at_millis INTEGER NOT NULL,
+    removed_at INTEGER,
+    -- The friend's phone an imported row came from; NULL = written on this phone.
+    origin TEXT,
+    -- An imported row that duplicates this phone's row with this id.
+    twin_of TEXT
+);
+
+CREATE INDEX split_due_person ON split_due(person_id);
+
+-- Payments the user said are not a settle-up.
+CREATE TABLE split_dismissed (
+    txn_id TEXT NOT NULL PRIMARY KEY
+);
+
+-- This phone's id for split sync ("device").
+CREATE TABLE split_meta (
+    key TEXT NOT NULL PRIMARY KEY,
+    value TEXT NOT NULL
+);
+
+selectAllPeople:
+SELECT * FROM split_person ORDER BY created_at, id;
+
+upsertPerson:
+INSERT OR REPLACE INTO split_person(id, name, created_at, pair_key, peer_device, synced_at) VALUES ?;
+
+deletePerson:
+DELETE FROM split_person WHERE id = ?;
+
+selectAllDues:
+SELECT * FROM split_due ORDER BY at_millis, id;
+
+upsertDue:
+INSERT OR REPLACE INTO split_due(id, person_id, amount_paise, kind, txn_id, note, at_millis, removed_at, origin, twin_of)
+VALUES ?;
+
+selectAllDismissed:
+SELECT txn_id FROM split_dismissed;
+
+insertDismissed:
+INSERT OR IGNORE INTO split_dismissed(txn_id) VALUES (?);
+
+deleteAllPeople:
+DELETE FROM split_person;
+
+deleteAllDues:
+DELETE FROM split_due;
+
+deleteAllDismissed:
+DELETE FROM split_dismissed;
+
+selectMeta:
+SELECT value FROM split_meta WHERE key = ?;
+
+upsertMeta:
+INSERT OR REPLACE INTO split_meta(key, value) VALUES (?, ?);

@@ -67,6 +67,7 @@ fun KuberLekhApp(state: AppState) {
     }
     val version = state.version
     val reviewCount = remember(version) { state.toReview().size }
+    val settleCount = remember(version) { state.splitQuestionCount() }
 
     // Messages like "Marked as not a spend · Undo" or "Saved. 4 more … updated" show as a snackbar
     // at the bottom of whichever screen is open.
@@ -127,7 +128,11 @@ fun KuberLekhApp(state: AppState) {
                 )
                 NavigationBarItem(
                     selected = tab == Tab.SPLIT, onClick = { showSettings = false; showAnalytics = false; openTxnId = null; tab = Tab.SPLIT },
-                    icon = { Icon(painterResource(R.drawable.ic_split), contentDescription = null) },
+                    icon = {
+                        BadgedBox(badge = { if (settleCount > 0) Badge { Text("$settleCount") } }) {
+                            Icon(painterResource(R.drawable.ic_split), contentDescription = null)
+                        }
+                    },
                     label = { Text("Split") },
                 )
                 NavigationBarItem(
@@ -163,7 +168,7 @@ fun KuberLekhApp(state: AppState) {
             )
             Tab.ACTIVITY -> ActivityScreen(state, padding, onOpen = { openTxnId = it })
             Tab.ADD -> AddScreen(state, padding, onDone = { tab = Tab.HOME })
-            Tab.SPLIT -> SplitScreen(padding)
+            Tab.SPLIT -> SplitScreen(state, padding, onOpenTxn = { openTxnId = it })
             Tab.INSIGHTS -> InsightsScreen(state, padding, onOpen = { openTxnId = it })
         } }
     }

@@ -78,5 +78,9 @@ dependencies {
     // App lock: fingerprint / face, or the phone's PIN / pattern.
     implementation(libs.androidx.biometric)
     implementation(libs.androidx.fragment) // newer FragmentActivity; see libs.versions.toml
+    implementation(libs.zxing.core) // split pairing: draw and read the QR code on the phone
+    implementation(libs.androidx.camera.camera2) // split pairing: camera preview for scanning
+    implementation(libs.androidx.camera.lifecycle)
+    implementation(libs.androidx.camera.view)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }

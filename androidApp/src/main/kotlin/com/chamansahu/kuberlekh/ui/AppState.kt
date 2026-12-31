@@ -144,7 +144,10 @@ class AppState(
     var notice by mutableStateOf<String?>(null)
         private set
 
-    fun clearNotice() { notice = null; lastIgnoredId = null; lastDeleted = null }
+    fun clearNotice() {
+        notice = null; lastIgnoredId = null; lastDeleted = null
+        if (splitCanUndo) { splitCanUndo = false; host.read { uiFor(it).noticeDismissed() } }
+    }
 
     fun confirm(id: String) { host.write { it.confirm(id) } }
 
@@ -211,6 +214,7 @@ class AppState(
     /** Deletes any transaction; Undo on the snackbar puts it back. */
     fun delete(id: String) {
         val gone = host.write { it.delete(id) } ?: return
+        splitCanUndo = false
         lastIgnoredId = null
         lastDeleted = gone
         notice = "Deleted."
@@ -220,9 +224,15 @@ class AppState(
     var lastDeleted by mutableStateOf<Transaction?>(null)
         private set
 
-    val canUndo: Boolean get() = lastIgnoredId != null || lastDeleted != null
+    val canUndo: Boolean get() = lastIgnoredId != null || lastDeleted != null || (splitCanUndo && notice == splitUndoNotice)
 
     fun undo() {
+        if (splitCanUndo && notice == splitUndoNotice) {
+            host.write { uiFor(it).undo() }
+            splitCanUndo = false
+            notice = null
+            return
+        }
         val t = lastDeleted
         if (t != null) {
             host.write { it.undoDelete(t) }
@@ -231,6 +241,105 @@ class AppState(
         } else undoIgnore()
     }
     fun restore(id: String) { host.write { it.restore(id) } }
+
+    // ---- split with friends (offline; display text comes from the shared UiSplit, same as iPhone) ----
+
+    private var splitUi: com.chamansahu.kuberlekh.core.app.UiCore? = null
+    private var splitCanUndo by mutableStateOf(false)
+    /** The message Undo belongs to; another message means Undo no longer applies to the settle-up. */
+    private var splitUndoNotice: String? = null
+
+    /** Under the host lock only. */
+    private fun uiFor(e: com.chamansahu.kuberlekh.core.ExpenseEngine): com.chamansahu.kuberlekh.core.app.UiCore =
+        splitUi ?: com.chamansahu.kuberlekh.core.app.UiCore(e, offsetMinutes).also { splitUi = it }
+
+    private fun <T> splitRead(block: (com.chamansahu.kuberlekh.core.app.UiSplit) -> T): T = host.read { block(uiFor(it).split) }
+
+    private fun <T> splitWrite(block: (com.chamansahu.kuberlekh.core.app.UiSplit) -> T): T {
+        val (result, n) = host.write { e -> val u = uiFor(e); block(u.split) to u.takeNotice() }
+        if (n != null) {
+            lastDeleted = null; lastIgnoredId = null
+            splitCanUndo = n.canUndo
+            splitUndoNotice = n.text
+            notice = n.text
+        }
+        return result
+    }
+
+    fun people() = splitRead { it.people(now()) }
+    fun splitQuestionCount(): Int = splitRead { it.questionCount(now()) }
+    fun person(id: String) = splitRead { it.person(id) }
+    fun splitInfo(txnId: String) = splitRead { it.info(txnId) }
+    fun splitEditor(txnId: String) = splitRead { it.editor(txnId) }
+    fun equalShares(totalPaise: Long, others: Int): List<String> = splitRead { it.equalShares(totalPaise, others) }
+    fun yourShareText(totalPaise: Long, amounts: List<String>): String = splitRead { it.yourShareText(totalPaise, amounts) }
+    fun personNameProblem(name: String): String = splitRead { it.nameProblem(name) }
+    fun splitShareText(personId: String): String = splitRead { it.shareText(personId) }
+
+    /** Returns the new person's id, or "" when the name can't be used. */
+    fun addPerson(name: String): String = splitWrite { it.addPerson(name, now()) }
+    fun renamePerson(id: String, name: String): Boolean = splitWrite { it.renamePerson(id, name) }
+    fun removePerson(id: String): Boolean = splitWrite { it.removePerson(id) }
+    /** "" when saved, else the problem to show. */
+    fun saveSplit(txnId: String, personIds: List<String>, amounts: List<String>): String =
+        splitWrite { it.save(txnId, personIds, amounts, now()) }
+    fun addPaidForMe(personId: String, amount: String, what: String, categoryId: String, occurredAtMillis: Long): Boolean =
+        splitWrite { it.addPaidForMe(personId, amount, what, categoryId, occurredAtMillis, now()) }
+    /** "" when saved, else the problem to show. */
+    fun settle(personId: String, amount: String, theyPaid: Boolean): String = splitWrite { it.settle(personId, amount, theyPaid, now()) }
+    fun settleWithPayment(paymentId: String, personId: String): Boolean = splitWrite { it.settleWithPayment(paymentId, personId, now()) }
+    fun notASettle(paymentId: String) = splitWrite { it.notASettle(paymentId) }
+    fun removeSplitRow(dueId: String): Boolean = splitWrite { it.removeRow(dueId, now()) }
+
+    // Sync with a friend's phone, no internet: pairing code + encrypted update file.
+
+    /** A new pairing code to show; nothing is kept until [enterPairCode]. */
+    fun newPairCode(): String = splitRead { it.newPairCode(AndroidBackupCrypto) }
+    /** What the pairing QR code holds for [code]. */
+    fun pairQrText(code: String): String = splitRead { it.pairQrText(code) }
+    /** Keeps a pairing code (shown here and scanned by the friend, or scanned/typed from theirs). "" or the problem. */
+    fun enterPairCode(personId: String, code: String): String = splitWrite { it.enterPairCode(personId, code, AndroidBackupCrypto) }
+    fun unpair(personId: String) = splitWrite { it.unpair(personId) }
+
+    /**
+     * The share sheet for this friend's encrypted update file, or null if not paired. The file is written
+     * to cache/split/ (older ones there are removed first) and shared read-only through FileProvider.
+     */
+    fun splitUpdateIntent(personId: String, personName: String): android.content.Intent? {
+        val bytes = host.write { uiFor(it).split.exportFile(personId, AndroidBackupCrypto, now()) }
+        if (bytes.isEmpty()) return null
+        val dir = java.io.File(context.cacheDir, "split").apply { mkdirs() }
+        dir.listFiles()?.forEach { it.delete() }
+        val file = java.io.File(dir, splitRead { it.exportFileName(now()) })
+        file.writeBytes(bytes)
+        val uri = androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".files", file)
+        val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+            type = "application/octet-stream"
+            putExtra(android.content.Intent.EXTRA_STREAM, uri)
+            clipData = android.content.ClipData.newRawUri("", uri)
+            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        return android.content.Intent.createChooser(send, "Send update to $personName")
+    }
+
+    /** Imports a friend's update file picked in Files; the snackbar says what changed (or what's wrong). */
+    fun importSplitUpdate(uri: Uri) {
+        val bytes = runCatching {
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                val buf = java.io.ByteArrayOutputStream()
+                val chunk = ByteArray(64 * 1024)
+                while (true) {
+                    val n = input.read(chunk)
+                    if (n < 0) break
+                    buf.write(chunk, 0, n)
+                    if (buf.size() > com.chamansahu.kuberlekh.core.split.SplitSync.MAX_BYTES) return@use null
+                }
+                buf.toByteArray()
+            }
+        }.getOrNull()
+        if (bytes == null) { notice = "Couldn't read that file."; return }
+        splitWrite { it.importFile(bytes, AndroidBackupCrypto, now()) }
+    }
 
     /** Id of the last "Not a spend", for Undo. */
     var lastIgnoredId by mutableStateOf<String?>(null)
@@ -263,6 +372,7 @@ class AppState(
     fun ignore(id: String) {
         statusBeforeIgnore = transaction(id)?.status
         host.write { it.ignore(id) }
+        splitCanUndo = false
         lastDeleted = null
         lastIgnoredId = id
         notice = "Marked as not a spend."

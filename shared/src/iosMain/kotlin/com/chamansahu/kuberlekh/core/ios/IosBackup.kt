@@ -32,7 +32,7 @@ interface NativeBackupCrypto {
     fun unseal(key: NSData, iv: NSData, ciphertext: NSData, aad: NSData): NSData?
 }
 
-private class Adapter(private val native: NativeBackupCrypto) : BackupCrypto {
+internal class Adapter(private val native: NativeBackupCrypto) : BackupCrypto {
     override fun randomBytes(n: Int) = native.randomBytes(n)?.toByteArray() ?: error("no random bytes")
     override fun deriveKey(password: CharArray, salt: ByteArray, iterations: Int) =
         native.deriveKey(password.concatToString(), salt.toNSData(), iterations)?.toByteArray() ?: error("key")

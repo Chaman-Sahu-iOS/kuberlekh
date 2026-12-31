@@ -6,6 +6,7 @@ import Security
 enum SecureStore {
     private static let service = "com.chamansahu.kuberlekh.settings"
     private static let namesAccount = "owner-names"
+    private static let autoBackupAccount = "auto-backup-password"
 
     static func ownerNames() -> [String] {
         guard let data = read(namesAccount),
@@ -16,6 +17,15 @@ enum SecureStore {
     static func setOwnerNames(_ names: [String]) {
         guard let data = try? JSONEncoder().encode(names) else { return }
         write(namesAccount, data)
+    }
+
+    /// The password for the automatic daily backup (the user typed it once when turning it on).
+    static func autoBackupPassword() -> String? {
+        read(autoBackupAccount).flatMap { String(data: $0, encoding: .utf8) }
+    }
+
+    static func setAutoBackupPassword(_ password: String?) {
+        if let password { write(autoBackupAccount, Data(password.utf8)) } else { delete(autoBackupAccount) }
     }
 
     // MARK: - Keychain
@@ -44,5 +54,9 @@ enum SecureStore {
             add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
             SecItemAdd(add as CFDictionary, nil)
         }
+    }
+
+    private static func delete(_ account: String) {
+        SecItemDelete(base(account) as CFDictionary)
     }
 }
