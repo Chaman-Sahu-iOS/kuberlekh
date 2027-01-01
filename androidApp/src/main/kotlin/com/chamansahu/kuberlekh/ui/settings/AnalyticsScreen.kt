@@ -194,6 +194,8 @@ private fun LogList(
                 Text("${rows.size} events" + if (rows.size >= 500) " (newest 500)" else "", Modifier.weight(1f),
                     style = MaterialTheme.typography.labelLarge)
                 if (levels.isNotEmpty() || features.isNotEmpty()) TextButton(onClick = { onLevels(emptySet()); onFeatures(emptySet()) }) { Text("Clear filters") }
+                val context = androidx.compose.ui.platform.LocalContext.current
+                TextButton(onClick = { context.startActivity(state.reportIntent()) }) { Text("Send report") }
                 TextButton(onClick = onExport) { Text("Export") }
                 TextButton(onClick = onClear) { Text("Clear", color = MaterialTheme.colorScheme.error) }
             }

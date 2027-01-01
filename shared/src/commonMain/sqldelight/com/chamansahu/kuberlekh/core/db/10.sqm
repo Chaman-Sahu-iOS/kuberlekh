@@ -1,0 +1,2 @@
+-- Version 10 → 11: a colour for the user's own categories (NULL = the group's colour).
+ALTER TABLE custom_category ADD COLUMN color TEXT;

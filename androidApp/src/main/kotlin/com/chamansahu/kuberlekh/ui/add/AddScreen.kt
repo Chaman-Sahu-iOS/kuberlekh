@@ -206,7 +206,7 @@ fun AddScreen(state: AppState, contentPadding: PaddingValues, onDone: () -> Unit
                             categoryPicked = true
                         },
                         label = { Text(c.short) },
-                        leadingIcon = { Dot(AppColors.group(c.group)) },
+                        leadingIcon = { Dot(AppColors.category(c)) },
                     )
                 }
                 NewCategoryChip(state, moneyIn = received) { categoryId = it; categoryPicked = true }

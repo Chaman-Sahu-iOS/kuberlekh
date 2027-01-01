@@ -71,11 +71,16 @@ data class SenderHealth(
 )
 
 /**
- * The event log: newest last, capped at [max] events. NOT thread-safe: each app calls it from one
- * place at a time (Android: under the engine lock; iPhone: on the engine queue).
+ * The event log: newest last. Kept for [keepMillis] (3 months) and never more than [max] events
+ * (about 2 MB on disk), whichever comes first. NOT thread-safe: each app calls it from one place at a
+ * time (Android: under the engine lock; iPhone: on the engine queue).
  * The app persists it by appending [encode]d lines ([onRecord]) and loading them back with [load].
  */
-class LogBook(private val now: () -> Long, private val max: Int = 5000) {
+class LogBook(
+    private val now: () -> Long,
+    private val max: Int = 20_000,
+    private val keepMillis: Long = KEEP_DAYS * 86_400_000L,
+) {
     private val events = ArrayDeque<LogEvent>()
 
     /** Called after each event, e.g. to append its line to a file. */
@@ -87,17 +92,37 @@ class LogBook(private val now: () -> Long, private val max: Int = 5000) {
     fun load(lines: List<String>) {
         events.clear()
         lines.mapNotNullTo(events, ::decode)
-        while (events.size > max) events.removeFirst()
+        if (dropOld()) onCompact?.invoke()
     }
 
     fun record(level: LogLevel, feature: String, name: String, detail: String = "") {
         val e = LogEvent(now(), level, feature, clean(name), clean(detail))
         events.addLast(e)
         onRecord?.invoke(e)
-        if (events.size > max + max / 5) {
-            while (events.size > max) events.removeFirst()
-            onCompact?.invoke()
+        // Trim in batches (not on every event), so the file is rewritten rarely.
+        val first = events.first().atMillis
+        if (events.size > max + max / 5 || e.atMillis - first > keepMillis + COMPACT_SLACK) {
+            if (dropOld()) onCompact?.invoke()
         }
+    }
+
+    /**
+     * Records an event at most once per [windowMillis] (search typed, month switched…), so busy
+     * screens are counted without filling the log.
+     */
+    fun once(feature: String, name: String, windowMillis: Long = 60_000L, detail: String = "") {
+        val t = now()
+        val last = events.lastOrNull { it.feature == feature && it.name == name }
+        if (last == null || t - last.atMillis >= windowMillis) info(feature, name, detail)
+    }
+
+    /** Drops events older than [keepMillis] and the oldest beyond [max]. True if any were dropped. */
+    private fun dropOld(): Boolean {
+        val before = events.size
+        val from = now() - keepMillis
+        while (events.isNotEmpty() && events.first().atMillis < from) events.removeFirst()
+        while (events.size > max) events.removeFirst()
+        return events.size != before
     }
 
     fun info(feature: String, name: String, detail: String = "") = record(LogLevel.INFO, feature, name, detail)
@@ -158,6 +183,9 @@ class LogBook(private val now: () -> Long, private val max: Int = 5000) {
             .sortedWith(compareByDescending<SenderHealth> { it.unknown }.thenByDescending { it.total })
 
     companion object {
+        /** How long events are kept on the phone. */
+        const val KEEP_DAYS = 90L
+        private const val COMPACT_SLACK = 86_400_000L // trim at most about once a day
         private const val TAB = '\t'
 
         /** One event per line: time, level, feature, name, detail (tabs and new lines removed from values). */

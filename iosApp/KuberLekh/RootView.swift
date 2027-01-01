@@ -8,6 +8,9 @@ struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("welcomeSeen") private var welcomeSeen = false
     @StateObject private var coach = CoachTargets()
+    @State private var shareUpdate: ShareItem?
+    /// A split update opened from WhatsApp / Files / AirDrop; imported once the app is open and unlocked.
+    @State private var openedFile: URL?
 
     var body: some View {
         Group {
@@ -29,6 +32,14 @@ struct RootView: View {
             lock.scene(phase)
             if phase == .active { model.retryOpenIfNeeded(); model.autoBackupIfDue() }
         }
+        // "Open in KuberLekh" for a .klsplit file (WhatsApp, Files, AirDrop).
+        .onOpenURL { url in
+            guard url.pathExtension.lowercased() == "klsplit" else { return }
+            openedFile = url
+            importOpenedFile()
+        }
+        .onChange(of: model.ready) { _, _ in importOpenedFile() }
+        .onChange(of: lock.locked) { _, _ in importOpenedFile() }
         // Which screens are used (analytics, on this phone only).
         .onChange(of: model.tab) { _, t in model.log("screen", "\(t)") }
         // Daily automatic backup also runs once the data has opened after launch.
@@ -74,10 +85,33 @@ struct RootView: View {
         .sheet(isPresented: $model.showSettings) {
             NavigationStack { SettingsView() }.environmentObject(model).environmentObject(lock)
         }
+        // After a split or settle-up with a paired friend: send the update now (one tap).
+        .alert("Send update?", isPresented: Binding(get: { !model.splitSendPrompt.isEmpty }, set: { if !$0 { model.splitSendPrompt = [] } })) {
+            ForEach(model.splitSendPrompt, id: \.key) { p in
+                Button(model.splitSendPrompt.count == 1 ? "Send" : "Send to \(p.label)") { send(p.key) }
+            }
+            Button("Later", role: .cancel) { model.splitSendPrompt = [] }
+        } message: {
+            Text("So \(model.splitSendPrompt.map(\.label).joined(separator: " and "))'s phone shows the same hisaab. You pick AirDrop, WhatsApp or Quick Share.")
+        }
+        .sheet(item: $shareUpdate) { ShareSheet(items: [$0.url]) }
+    }
+
+    private func send(_ personId: String) {
+        Task {
+            if let url = await model.splitUpdateFile(personId) { shareUpdate = ShareItem(url: url) }
+        }
     }
 }
 
 extension RootView {
+    /// Imports an opened update only when the data is open and the app is unlocked.
+    func importOpenedFile() {
+        guard let url = openedFile, model.ready, !lock.locked else { return }
+        openedFile = nil
+        model.importSplitUpdate(url)
+    }
+
     func finishTour() {
         withAnimation { welcomeSeen = true }
         Prefs.setTipSeen(.home) // the Home tip says the same as the tour

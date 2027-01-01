@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import UIKit
 import KuberLekhCore
 
 enum AppTab: Hashable { case home, activity, add, split, insights }
@@ -51,6 +52,8 @@ final class AppModel: ObservableObject, @unchecked Sendable {
     @Published var showSettings = false
     /// Opens the one file picker for a friend's split update (on the Split tab), from any split screen.
     @Published var splitImportRequested = false
+    /// Paired friends a split change just affected: RootView offers "Send update" at once.
+    @Published var splitSendPrompt: [UiOption] = []
 
     /// One model for the whole app process: the screens and the "Log bank message" action (which can
     /// run in the background without the screens) share the same engine and queue.
@@ -152,6 +155,35 @@ final class AppModel: ObservableObject, @unchecked Sendable {
         return await read { IosBackup.shared.csv(ui: $0) } ?? Data()
     }
 
+    // MARK: - Send report
+
+    /// "0.1.1 (2)".
+    static var appVersion: String {
+        let info = Bundle.main.infoDictionary
+        return "\(info?["CFBundleShortVersionString"] as? String ?? "?") (\(info?["CFBundleVersion"] as? String ?? "?"))"
+    }
+
+    /// A text file with usage, capture health and the log (no personal data) to share with the developer.
+    func reportFile() async -> URL? {
+        let app = "\(Self.appVersion) iPhone"
+        var sys = utsname(); uname(&sys)
+        let model = withUnsafeBytes(of: &sys.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+        let device = "iOS \(UIDevice.current.systemVersion) · \(model)"
+        let now = Self.now
+        guard let text = await read({ $0.logReport(nowMillis: now, app: app, device: device) }) else { return nil }
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("reports", isDirectory: true)
+        try? FileManager.default.removeItem(at: dir) // only older reports live here
+        do {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            let url = dir.appendingPathComponent("kuberlekh-report.txt")
+            try Data(text.utf8).write(to: url, options: [.atomic, .completeFileProtection])
+            log("app", "report_shared")
+            return url
+        } catch {
+            return nil
+        }
+    }
+
     // MARK: - Automatic daily backup (AutoBackup.swift)
 
     /// Writes the automatic backup when a day has passed (the app came to the front), or now if [force].
@@ -224,6 +256,17 @@ final class AppModel: ObservableObject, @unchecked Sendable {
             return url
         } catch {
             return nil
+        }
+    }
+
+    /// After a split, settle-up or "paid for me": offer to send the update to paired friends (fewer taps).
+    /// Waits a moment so the sheet that made the change has closed.
+    func offerSend(_ personIds: [String]) {
+        Task {
+            let paired = await read { $0.split.pairedAmong(personIds: personIds) } ?? []
+            guard !paired.isEmpty else { return }
+            try? await Task.sleep(nanoseconds: 700_000_000)
+            await MainActor.run { self.splitSendPrompt = paired }
         }
     }
 

@@ -72,7 +72,7 @@ fun NoPayeeGroupCard(list: List<Transaction>, state: AppState, onOpen: (String) 
                     quick.forEach { id ->
                         val info = CategoryCatalog.info(id)
                         FilterChip(selected = false, onClick = { state.confirmWithCategory(t.id, id); open = null },
-                            label = { Text(info.short) }, leadingIcon = { Dot(AppColors.group(info.group)) })
+                            label = { Text(info.short) }, leadingIcon = { Dot(AppColors.category(info)) })
                     }
                     AssistChip(onClick = { onOpen(t.id) }, label = { Text("All categories & details") })
                     AssistChip(onClick = { state.ignore(t.id); open = null }, label = { Text("Not a spend") })
@@ -121,7 +121,7 @@ fun MoneyInChips(selected: String?, onPick: (String) -> Unit) {
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         CategoryCatalog.moneyIn.forEach { c ->
             FilterChip(selected = c.id == selected, onClick = { onPick(c.id) },
-                label = { Text(c.short) }, leadingIcon = { Dot(AppColors.group(c.group)) })
+                label = { Text(c.short) }, leadingIcon = { Dot(AppColors.category(c)) })
         }
     }
 }

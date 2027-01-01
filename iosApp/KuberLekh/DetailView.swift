@@ -98,7 +98,7 @@ struct DetailView: View {
     private func summary(_ d: UiDetail) -> some View {
         Section {
             HStack(spacing: 12) {
-                Avatar(letter: d.letter, group: groupOf(categoryId) ?? d.group, size: 44)
+                Avatar(letter: d.letter, group: groupOf(categoryId) ?? d.group, size: 44, color: colorOf(categoryId))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(d.title).font(.headline)
                     Text(d.dayTime).font(.caption).foregroundStyle(.secondary)
@@ -150,7 +150,7 @@ struct DetailView: View {
         Section {
             FlowLayout(spacing: 6) {
                 ForEach(categoryChoices(d), id: \.id) { c in
-                    Chip(label: c.label, selected: categoryId == c.id, dot: Theme.group(c.group)) { categoryId = c.id }
+                    Chip(label: c.label, selected: categoryId == c.id, dot: Theme.category(group: c.group, color: c.color)) { categoryId = c.id }
                 }
                 if !d.moneyIn && !showAll {
                     Chip(label: "All categories") { showAll = true }
@@ -193,6 +193,11 @@ struct DetailView: View {
     private func groupOf(_ id: String?) -> String? {
         guard let id else { return nil }
         return (model.spendCategories + model.moneyInCategories).first { $0.id == id }?.group
+    }
+
+    private func colorOf(_ id: String?) -> String {
+        guard let id else { return "" }
+        return (model.spendCategories + model.moneyInCategories).first { $0.id == id }?.color ?? ""
     }
 
     private func save() {

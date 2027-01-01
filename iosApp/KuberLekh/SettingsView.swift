@@ -44,8 +44,9 @@ struct SettingsView: View {
             } header: { Text("Voice entry") }
             Section {
                 NavigationLink("Analytics & logs") { AnalyticsView() }
+                SendReportButton()
             } footer: {
-                Text("What the app did, on this iPhone only: feature use, how well bank messages are read, and errors. No amounts, names or message text.")
+                Text("What the app did, on this iPhone only: feature use, how well bank messages are read, and errors. No amounts, names or message text. Kept 3 months. Send report attaches it to an email to the developer (chamansahu.dev@gmail.com); you choose the app and can read it first.")
             }
             #if DEBUG
             Section { NavigationLink("Developer tools") { DeveloperView() } }
@@ -132,6 +133,7 @@ private struct CategoriesSection: View {
     @EnvironmentObject private var model: AppModel
     @State private var creating = false
     @State private var deleting: UiCategory?
+    @State private var recolor: UiCategory?
     @State private var used = 0
 
     var body: some View {
@@ -142,12 +144,13 @@ private struct CategoriesSection: View {
             }
             ForEach(model.customCategories, id: \.id) { c in
                 HStack(spacing: 10) {
-                    Dot(color: Theme.group(c.group))
+                    Dot(color: Theme.category(group: c.group, color: c.color))
                     VStack(alignment: .leading, spacing: 2) {
                         Text(c.label)
                         Text(groupName(c.group)).font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
+                    Button("Colour") { recolor = c }.buttonStyle(.borderless)
                     Button("Delete", role: .destructive) { ask(c) }.buttonStyle(.borderless)
                 }
             }
@@ -155,6 +158,7 @@ private struct CategoriesSection: View {
                 // Presentations sit on one row: on a Section, SwiftUI copies them onto every row,
                 // and the copies fight (the sheet closed by itself).
                 .sheet(isPresented: $creating) { NewCategorySheet(moneyIn: false) { _ in }.environmentObject(model) }
+                .sheet(item: $recolor) { c in CategoryColorSheet(category: c).environmentObject(model) }
                 .alert("Delete “\(deleting?.label ?? "")”?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
                     Button("Delete", role: .destructive) {
                         if let id = deleting?.id { model.perform { $0.deleteCategory(id: id) } }
@@ -434,16 +438,30 @@ private struct BackupSection: View {
 
 /// Asks for the backup password (twice when saving). The password is never stored.
 /// Automatic daily backup to a folder (same as Android): pick a folder once, set a password.
+/// Shares the report file (usage, capture health and log; no personal data) through the share sheet.
+struct SendReportButton: View {
+    @EnvironmentObject private var model: AppModel
+    @State private var file: ShareItem?
+
+    var body: some View {
+        Button { Task { if let url = await model.reportFile() { file = ShareItem(url: url) } } } label: {
+            Label("Send report to the developer", systemImage: "envelope")
+        }
+        .sheet(item: $file) { ShareSheet(items: [$0.url]) }
+    }
+}
+
 private struct AutoBackupSection: View {
     @EnvironmentObject private var model: AppModel
     @State private var on = AutoBackup.isOn
+    @State private var every = AutoBackup.everyDays
     @State private var picking = false
     @State private var folder: URL?
     @State private var problem: String?
 
     var body: some View {
         Section {
-            Toggle("Automatic daily backup", isOn: Binding(get: { on }, set: { want in
+            Toggle("Automatic backup", isOn: Binding(get: { on }, set: { want in
                 if want { picking = true } else { AutoBackup.turnOff(); on = false; model.log("backup", "auto_off") }
             }))
             // Presentations on this one row (a Section would copy them onto every row).
@@ -466,11 +484,16 @@ private struct AutoBackupSection: View {
                 Button("OK", role: .cancel) { problem = nil }
             } message: { Text(problem ?? "") }
             if on {
+                Picker("How often", selection: Binding(get: { every }, set: { every = $0; AutoBackup.everyDays = $0; model.log("settings", "auto_backup_every", "days=\($0)") })) {
+                    Text("Daily").tag(1)
+                    Text("Every 3 days").tag(3)
+                    Text("Weekly").tag(7)
+                }
                 if let name = AutoBackup.folderName { LabeledContent("Folder", value: name).font(.footnote) }
                 Button("Back up now") { model.autoBackupIfDue(force: true) }
             }
         } footer: {
-            Text("About once a day, when you open the app, a locked backup is saved to the folder you pick (iCloud Drive, On My iPhone or a USB drive). Two files take turns, and a backup is never replaced by one with far fewer entries.")
+            Text("When you open the app (daily, every 3 days or weekly), a locked backup is saved to the folder you pick (iCloud Drive, On My iPhone or a USB drive). Two files take turns, and a backup is never replaced by one with far fewer entries.")
         }
     }
 

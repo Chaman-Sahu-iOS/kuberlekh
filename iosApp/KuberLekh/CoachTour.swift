@@ -35,6 +35,8 @@ struct CoachStep {
                   text: "Every entry by day, with search and filters. Review cards sit on top. Tap any entry to fix it."),
         CoachStep(target: "tab.add", title: "Add",
                   text: "Cash or money received: type the amount, or type or dictate “120 chai”. Pick Yesterday for older ones."),
+        CoachStep(target: "tab.split", title: "Split",
+                  text: "Split a bill with friends: tap \"Split this spend\" on any spend, only your share counts. Settle up, send a summary, or sync with their KuberLekh, no internet needed."),
         CoachStep(target: "tab.insights", title: "Insights", text: "Where your money went: categories, payees, how you paid, month by month."),
         CoachStep(target: "home.me", title: "Me", text: "Settings: bank SMS, backups, app lock, daily reminder, your categories and analytics."),
     ]
@@ -122,7 +124,7 @@ struct CoachOverlay: View {
             .compactMap { ($0 as? UIWindowScene)?.keyWindow?.safeAreaInsets.bottom }.first ?? 0
         let w = size.width / 5
         let y = size.height - bottom - 49
-        for (i, id) in [(1, "tab.activity"), (2, "tab.add"), (4, "tab.insights")] {
+        for (i, id) in [(1, "tab.activity"), (2, "tab.add"), (3, "tab.split"), (4, "tab.insights")] {
             r[id] = CGRect(x: w * CGFloat(i) + 6, y: y + 2, width: w - 12, height: 45)
         }
         return r

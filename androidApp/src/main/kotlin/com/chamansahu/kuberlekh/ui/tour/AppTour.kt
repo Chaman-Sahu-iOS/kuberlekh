@@ -62,6 +62,8 @@ object Tour {
             "Choose − Spent or + Received, type the amount, or tap Speak and say \"120 chai\" or \"500 mila Papa se\". Pick Yesterday or a date for older ones."),
         INSIGHTS("See where it went",
             "Move between months with ‹ ›. Tap a day, a donut slice, a category or a payee to see the entries behind it. Money received is shown but never lowers spending."),
+        SPLIT("Split in three steps",
+            "1. Add the people you share costs with. 2. Open any spend → Split this spend (only your share counts). 3. When they pay back by UPI, tap their name on the question here. Friend has KuberLekh? Pair once and send updates by WhatsApp or Quick Share."),
         DETAIL("Fix anything here",
             "Rename the payee for all payments, change the category, add a note, mark it Not a spend, or delete it (Undo appears right after). The app learns from each change."),
     }

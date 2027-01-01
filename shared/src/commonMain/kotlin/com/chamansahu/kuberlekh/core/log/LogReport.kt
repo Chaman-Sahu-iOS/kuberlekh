@@ -75,6 +75,33 @@ object LogReport {
         }
     }
 
+    /**
+     * The report a user sends to the developer ("Send report"): app and phone, usage of every feature,
+     * capture health per bank sender, then the whole log. Holds no personal data: no amounts, names,
+     * message text or account numbers (the log never had them).
+     */
+    fun report(book: LogBook, offsetMinutes: Int, nowMillis: Long, app: String, device: String): String = buildString {
+        append("KuberLekh report\n")
+        append("App: $app\nPhone: $device\nMade: ${time(nowMillis, offsetMinutes)}\n")
+        val events = book.all()
+        append("Log: ${events.size} events")
+        events.firstOrNull()?.let { append(" since ${time(it.atMillis, offsetMinutes)}") }
+        append(" (kept ${LogBook.KEEP_DAYS} days on the phone)\n")
+        append("No personal data: no amounts, names, message text or account numbers.\n\n")
+        append("== Usage (all time)\n")
+        usage(book, 0).forEach { g ->
+            append("${g.label}: ${g.total}\n")
+            g.lines.forEach { append("  ${it.label}: ${it.count}\n") }
+        }
+        append("\n== Capture health (all time)\n")
+        val h = health(book, 0)
+        if (h.isEmpty()) append("No bank messages yet.\n")
+        h.forEach { append("${it.sender} (${it.source}): ${it.summary}${if (it.warning.isNotEmpty()) " · ${it.warning}" else ""}\n") }
+        val problems = events.count { it.level != LogLevel.INFO }
+        append("\n== Warnings and errors: $problems\n\n")
+        append(export(book, offsetMinutes))
+    }
+
     /** Plain text of the whole log, for the user to save or share. Holds no personal data. */
     fun export(book: LogBook, offsetMinutes: Int): String = buildString {
         append("KuberLekh log (no personal data: no amounts, names or message text)\n")

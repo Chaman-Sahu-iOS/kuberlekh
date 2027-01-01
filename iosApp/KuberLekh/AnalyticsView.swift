@@ -139,6 +139,7 @@ private struct LogTab: View {
     @State private var confirmClear = false
     @State private var exporting = false
     @State private var exportFile: ExportFile?
+    @State private var report: ShareItem?
 
     private let levelOptions = [("INFO", "Info"), ("WARN", "Warning"), ("ERROR", "Error")]
     private let featureOptions = [("capture", "Capture"), ("review", "Review"), ("add", "Add"), ("edit", "Edit"),
@@ -162,6 +163,10 @@ private struct LogTab: View {
         .searchable(text: $text, prompt: "Search events")
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
+                Button { Task { if let url = await model.reportFile() { report = ShareItem(url: url) } } } label: {
+                    Image(systemName: "envelope")
+                }
+                .accessibilityLabel("Send report")
                 Button { export() } label: { Image(systemName: "square.and.arrow.up") }
                     .accessibilityLabel("Export log")
                 Button(role: .destructive) { confirmClear = true } label: { Image(systemName: "trash") }
@@ -174,6 +179,7 @@ private struct LogTab: View {
         } message: { Text("Usage counts and capture health start again from now. Your spends aren't touched.") }
         .fileExporter(isPresented: $exporting, document: exportFile, contentType: .plainText,
                       defaultFilename: "KuberLekh-log.txt") { _ in exportFile = nil }
+        .sheet(item: $report) { ShareSheet(items: [$0.url]) }
         .task(id: key) { await load() }
     }
 

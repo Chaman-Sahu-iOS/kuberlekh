@@ -125,3 +125,15 @@ and every phase ends with a security gate. If a change can't meet a rule here, s
 - Android also accepts a split update via "Open with" / "Share → KuberLekh" (`application/octet-stream`
   VIEW/SEND on MainActivity). It is read only after unlock and setup, up to 5 MB, through the same import:
   anything that isn't a paired friend's encrypted update is refused and nothing changes.
+
+## Reports, tester samples, open-in (1 Jan 2027)
+- The on-device log is kept 90 days (and at most 20,000 events, about 2 MB), then old events are dropped.
+  Busy actions (search, Insights) are counted at most once a minute.
+- "Send report" (Settings and Analytics, both apps) builds a text file (app version, OS and model, usage
+  counts, capture health per bank sender, the log) and hands it to the share sheet with the support email
+  filled in. Same rule as the log: no amounts, names, message text or account numbers. Nothing is sent by itself.
+- Notification samples exist only in debug and **QA** builds (`R.bool.qa_tools`; QA = release + tester tools,
+  same id/key, for Firebase testers, never Play). Samples are masked when saved; "Share samples" also turns
+  every digit into 9. Payee names may remain, and testers are told so.
+- iPhone opens `.klsplit` from WhatsApp / Files / AirDrop (exported UTI `com.chamansahu.kuberlekh.split`);
+  imported only after the data is open and the app is unlocked, through the same checks.

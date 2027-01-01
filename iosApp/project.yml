@@ -18,6 +18,23 @@ targets:
     dependencies:
       - package: SQLCipher
         product: SQLCipher
+    # Keys Xcode can't generate from build settings; merged with the generated Info.plist.
+    # The split update file (.klsplit) opens in KuberLekh from WhatsApp, Files and AirDrop.
+    info:
+      path: Info.plist
+      properties:
+        LSSupportsOpeningDocumentsInPlace: false
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: KuberLekh split update
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Owner
+            LSItemContentTypes: [com.chamansahu.kuberlekh.split]
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: com.chamansahu.kuberlekh.split
+            UTTypeDescription: KuberLekh split update
+            UTTypeConformsTo: [public.data]
+            UTTypeTagSpecification:
+              public.filename-extension: [klsplit]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.chamansahu.kuberlekh

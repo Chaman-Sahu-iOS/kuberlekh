@@ -19,7 +19,7 @@ struct ReviewCard: View {
     private func header(_ t: UiTxn) -> some View {
         NavigationLink(value: t.id) {
             HStack(spacing: 12) {
-                Avatar(letter: t.letter, group: t.group)
+                Avatar(letter: t.letter, group: t.group, color: t.color)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(t.title).font(.body.weight(.semibold)).lineLimit(1)
                     Text(t.day + " · " + t.time).font(.caption).foregroundStyle(.secondary)
@@ -86,7 +86,7 @@ struct ReviewCard: View {
     private func quickChips(_ t: UiTxn) -> some View {
         ChipRow {
             ForEach(card.quick, id: \.id) { c in
-                Chip(label: c.label, selected: c.id == t.categoryId, dot: Theme.group(c.group)) { pick(t.id, c.id) }
+                Chip(label: c.label, selected: c.id == t.categoryId, dot: Theme.category(group: c.group, color: c.color)) { pick(t.id, c.id) }
             }
             Chip(label: "More…") { showAll = true }
         }
@@ -94,7 +94,7 @@ struct ReviewCard: View {
 
     private func categoryLine(_ t: UiTxn) -> some View {
         HStack(spacing: 8) {
-            Dot(color: Theme.group(t.group))
+            Dot(color: Theme.category(group: t.group, color: t.color))
             Text(t.categoryName).font(.subheadline.weight(.medium))
         }
     }
@@ -146,7 +146,7 @@ struct NoPayeeGroupCard: View {
     private func choices(_ t: UiTxn) -> some View {
         ChipRow {
             ForEach(quick, id: \.id) { c in
-                Chip(label: c.label, dot: Theme.group(c.group)) { pick(t.id, c.id) }
+                Chip(label: c.label, dot: Theme.category(group: c.group, color: c.color)) { pick(t.id, c.id) }
             }
             NavigationLink(value: t.id) { PillText(text: "All categories & details") }.buttonStyle(.plain)
             Chip(label: "Not a spend") { notSpend(t.id) }
@@ -262,7 +262,7 @@ struct MoneyInChips: View {
     var body: some View {
         ChipRow {
             ForEach(model.moneyInCategories, id: \.id) { c in
-                Chip(label: c.label, selected: c.id == selected, dot: Theme.group(c.group)) { pick(c.id) }
+                Chip(label: c.label, selected: c.id == selected, dot: Theme.category(group: c.group, color: c.color)) { pick(c.id) }
             }
         }
     }
@@ -280,7 +280,7 @@ struct CategoryPicker: View {
     var body: some View {
         FlowLayout(spacing: 6) {
             ForEach(categories, id: \.id) { c in
-                Chip(label: c.label, selected: c.id == selected, dot: Theme.group(c.group)) { pick(c.id) }
+                Chip(label: c.label, selected: c.id == selected, dot: Theme.category(group: c.group, color: c.color)) { pick(c.id) }
             }
             Chip(label: "+ New category") { creating = true }
         }

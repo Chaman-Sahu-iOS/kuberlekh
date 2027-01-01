@@ -30,13 +30,15 @@ struct Avatar: View {
     let letter: String
     let group: String
     var size: CGFloat = 36
+    /// The category's own colour ("#7A5AD8") or "" for the group's.
+    var color: String = ""
 
     var body: some View {
         Text(letter)
             .font(.system(size: size * 0.42, weight: .bold))
             .foregroundStyle(.white)
             .frame(width: size, height: size)
-            .background(Theme.group(group), in: RoundedRectangle(cornerRadius: size * 0.28, style: .continuous))
+            .background(Theme.category(group: group, color: color), in: RoundedRectangle(cornerRadius: size * 0.28, style: .continuous))
             .accessibilityHidden(true)
     }
 }
@@ -54,7 +56,7 @@ struct TxnRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Avatar(letter: row.letter, group: row.group)
+            Avatar(letter: row.letter, group: row.group, color: row.color)
             VStack(alignment: .leading, spacing: 2) {
                 Text(row.title).font(.body.weight(.semibold)).lineLimit(1)
                 Text(subtitle ?? "\(row.source) · \(row.time)")
@@ -141,7 +143,7 @@ struct FlowLayout: Layout {
 
 /// The one-time tip at the top of each main screen (same words as Android).
 enum Tip: String, CaseIterable {
-    case home = "HOME", activity = "ACTIVITY", add = "ADD", insights = "INSIGHTS", detail = "DETAIL"
+    case home = "HOME", activity = "ACTIVITY", add = "ADD", insights = "INSIGHTS", detail = "DETAIL", split = "SPLIT"
 
     var title: String {
         switch self {
@@ -150,6 +152,7 @@ enum Tip: String, CaseIterable {
         case .add: return "Cash and money in hand"
         case .insights: return "See where it went"
         case .detail: return "Fix anything here"
+        case .split: return "Split in three steps"
         }
     }
 
@@ -160,6 +163,7 @@ enum Tip: String, CaseIterable {
         case .add: return "Choose − Spent or + Received and type the amount. Or type or dictate (the mic on the keyboard) \"120 chai\" or \"500 mila Papa se\" in the top box. Pick Yesterday or a date for older ones."
         case .insights: return "Move between months with ‹ ›. Tap a day, a donut slice, a category or a payee to see the entries behind it. Money received is shown but never lowers spending."
         case .detail: return "Rename the payee for all payments, change the category, add a note, mark it Not a spend, or delete it (Undo appears right after). The app learns from each change."
+        case .split: return "1. Add the people you share costs with. 2. Open any spend → Split this spend (only your share counts). 3. When they pay back by UPI, tap their name on the question here. Friend has KuberLekh? Pair once and send updates by AirDrop, WhatsApp or Quick Share."
         }
     }
 }
@@ -188,4 +192,20 @@ struct TipCard: View {
 extension View {
     /// The grouped page background used by the main screens.
     func pageBackground() -> some View { background(Theme.page.ignoresSafeArea()) }
+}
+
+// MARK: - Sharing files
+
+struct ShareItem: Identifiable {
+    let url: URL
+    var id: String { url.path }
+}
+
+/// The system share sheet for a file (AirDrop, WhatsApp, Files…).
+struct ShareSheet: UIViewControllerRepresentable {
+    let items: [Any]
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: items, applicationActivities: nil)
+    }
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }

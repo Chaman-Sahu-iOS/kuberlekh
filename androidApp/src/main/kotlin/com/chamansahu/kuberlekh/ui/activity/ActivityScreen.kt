@@ -167,7 +167,7 @@ private fun ReviewCard(t: Transaction, state: AppState, onOpen: (String) -> Unit
     SectionCard {
         // Who, when, how much (tap for details / rename / note)
         Row(Modifier.clickable { onOpen(t.id) }, verticalAlignment = Alignment.CenterVertically) {
-            MerchantAvatar(name, CategoryCatalog.groupOf(t.categoryId))
+            MerchantAvatar(name, CategoryCatalog.groupOf(t.categoryId), color = AppColors.category(t.categoryId))
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -194,7 +194,7 @@ private fun ReviewCard(t: Transaction, state: AppState, onOpen: (String) -> Unit
             return@SectionCard
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Dot(AppColors.group(CategoryCatalog.groupOf(t.categoryId)))
+            Dot(AppColors.category(t.categoryId))
             Spacer(Modifier.width(8.dp))
             Text(
                 if (t.categoryId == null) "No category yet" else CategoryCatalog.info(t.categoryId).name,
@@ -227,7 +227,7 @@ private fun ReviewCard(t: Transaction, state: AppState, onOpen: (String) -> Unit
                         selected = id == t.categoryId,
                         onClick = { state.confirmWithCategory(t.id, id) },
                         label = { Text(info.short) },
-                        leadingIcon = { Dot(AppColors.group(info.group)) },
+                        leadingIcon = { Dot(AppColors.category(info)) },
                     )
                 }
                 AssistChip(onClick = { showAll = true }, label = { Text("More…") })
@@ -265,7 +265,7 @@ private fun CategoryPicker(state: AppState, onPick: (String) -> Unit) {
                 selected = false,
                 onClick = { onPick(c.id) },
                 label = { Text(c.short) },
-                leadingIcon = { Dot(AppColors.group(c.group)) },
+                leadingIcon = { Dot(AppColors.category(c)) },
             )
         }
         NewCategoryChip(state, onCreated = onPick)

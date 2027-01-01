@@ -103,6 +103,7 @@ class UiCore(private val engine: ExpenseEngine, var offsetMinutes: Int) {
             categoryId = t.categoryId,
             categoryName = if (t.categoryId == null) "No category yet" else CategoryCatalog.info(t.categoryId).name,
             occurredAtMillis = t.occurredAtMillis,
+            color = CategoryCatalog.colorOf(t.categoryId) ?: "",
         )
     }
 
@@ -225,6 +226,9 @@ class UiCore(private val engine: ExpenseEngine, var offsetMinutes: Int) {
 
     /** [yearMonth] "2026-12" or ""; [group] a group key or ""; [modeLabel] "UPI"… or "". */
     fun search(text: String, yearMonth: String, group: String, modeLabel: String, onlyNotSpends: Boolean): UiSearch {
+        if (text.isNotBlank() || yearMonth.isNotBlank() || group.isNotBlank() || modeLabel.isNotBlank() || onlyNotSpends) {
+            logOnce(com.chamansahu.kuberlekh.core.log.Feature.SCREEN, "search_used")
+        }
         val ym = yearMonth.split("-").takeIf { it.size == 2 }?.let { (y, m) ->
             val yy = y.toIntOrNull(); val mm = m.toIntOrNull()
             if (yy != null && mm != null) yy to mm else null
@@ -256,7 +260,7 @@ class UiCore(private val engine: ExpenseEngine, var offsetMinutes: Int) {
     // ---------------- categories ----------------
 
     private fun category(id: String): UiCategory = category(CategoryCatalog.info(id))
-    private fun category(c: CategoryInfo): UiCategory = UiCategory(c.id, c.short, c.name, c.group)
+    private fun category(c: CategoryInfo): UiCategory = UiCategory(c.id, c.short, c.name, c.group, c.color ?: "")
 
     /** Spend categories for pickers (no "Uncategorised"). */
     fun spendCategories(): List<UiCategory> =
@@ -284,10 +288,18 @@ class UiCore(private val engine: ExpenseEngine, var offsetMinutes: Int) {
     fun categoryNameProblem(name: String): String = CategoryCatalog.nameProblem(name) ?: ""
 
     /** Creates a category; returns its id, or "" if the name isn't allowed. */
-    fun addCategory(name: String, group: String): String {
-        val info = engine.addCategory(name, group) ?: return ""
+    fun addCategory(name: String, group: String, color: String = ""): String {
+        val info = engine.addCategory(name, group, color.ifBlank { null }) ?: return ""
         notice = "Added \"${info.short}\"."
         return info.id
+    }
+
+    /** Colours for the user's own categories ("#D9831F"…). */
+    fun categoryColors(): List<String> = CategoryCatalog.COLORS
+
+    /** [color] "" = back to the group's colour. */
+    fun setCategoryColor(id: String, color: String) {
+        if (engine.setCategoryColor(id, color.ifBlank { null })) notice = "Colour changed."
     }
 
     // ---------------- review actions ----------------
@@ -475,6 +487,13 @@ class UiCore(private val engine: ExpenseEngine, var offsetMinutes: Int) {
 
     fun logExport(): String = engine.log?.let { LogReport.export(it, offsetMinutes) } ?: ""
 
+    /** "Send report": usage, capture health and the log, no personal data. [app] "0.1.1 (2) iPhone", [device] "iOS 18.2". */
+    fun logReport(nowMillis: Long, app: String, device: String): String =
+        engine.log?.let { LogReport.report(it, offsetMinutes, nowMillis, app, device) } ?: ""
+
+    /** Counts a busy action at most once a minute (search typed, month switched). */
+    fun logOnce(feature: String, name: String) { engine.log?.once(feature, name) }
+
     fun clearLog() {
         engine.log?.clear()
         notice = "Log cleared."
@@ -571,6 +590,7 @@ class UiCore(private val engine: ExpenseEngine, var offsetMinutes: Int) {
 
     /** Insights for any month ([month] 1–12). Same numbers as Android's Insights screen. */
     fun insights(year: Int, month: Int, nowMillis: Long): UiInsights {
+        logOnce(com.chamansahu.kuberlekh.core.log.Feature.SCREEN, "insights_viewed")
         val all = engine.transactions()
         val byId = all.associateBy { it.id }
         fun rows(ids: List<String>) = ids.mapNotNull { byId[it] }.map(::row)
@@ -803,6 +823,8 @@ class UiCore(private val engine: ExpenseEngine, var offsetMinutes: Int) {
     }
 
     companion object {
+        /** Where "Send report" and feedback go (also in the privacy policy). */
+        const val SUPPORT_EMAIL = "chamansahu.dev@gmail.com"
         private const val DAY_MS = 86_400_000L
         private const val BACKUP_DUE_DAYS = 30L
         private const val MAX_STATEMENT_ROWS = 20_000

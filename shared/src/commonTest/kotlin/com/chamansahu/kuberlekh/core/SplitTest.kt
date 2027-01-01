@@ -176,4 +176,31 @@ class SplitTest {
         restored.deleteAllData()
         assertTrue(restored.people().isEmpty())
     }
+
+    @Test fun payerNameMakesSettleUpQuestionsMoreAccurate() {
+        assertTrue(SplitMath.nameMatches("Rahul", "VPA rahul.k@ybl"))
+        assertTrue(SplitMath.nameMatches("Rahul Kumar", "RAHUL K SHARMA"))
+        assertTrue(SplitMath.nameMatches("Priya", "PRIYANKA S")) // 4+ letters, one starts with the other
+        assertFalse(SplitMath.nameMatches("Raj", "RAJESH STORES")) // too short to guess
+        assertFalse(SplitMath.nameMatches("Rahul", "VPA zepto.payments@ybl"))
+        assertFalse(SplitMath.nameMatches("Amit Kumar", "SUNIL KUMAR")) // common surname words don't count
+
+        val e = ExpenseEngine()
+        val rahul = e.addPerson("Rahul", now)!!
+        val priya = e.addPerson("Priya", now)!!
+        e.splitTransaction(dinner(e).id, mapOf(rahul.id to Money.rupees(400), priya.id to Money.rupees(400)), now)
+        // Rahul pays back part of it: no amount match, but his name is on the payment.
+        e.ingest(creditFrom("rahul.k@ybl", 250, 1))
+        val q = e.settleSuggestions(now).single()
+        assertTrue(q.nameMatched)
+        assertEquals(listOf(rahul.id), q.people.map { it.person.id })
+        // ₹400 from an unknown payer: both owe ₹400, so both are asked about (amount only).
+        e.ingest(creditFrom("someone.else@ybl", 400, 2))
+        val amountOnly = e.settleSuggestions(now).first { !it.nameMatched }
+        assertEquals(setOf(rahul.id, priya.id), amountOnly.people.map { it.person.id }.toSet())
+        // The screen says why.
+        val ui = com.chamansahu.kuberlekh.core.app.UiCore(e, 330)
+        val qs = ui.split.people(now).questions
+        assertTrue(qs.any { it.hint == "The name on the payment matches Rahul." && it.title.contains("from") })
+    }
 }

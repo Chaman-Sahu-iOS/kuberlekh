@@ -23,9 +23,11 @@ android {
         applicationId = "com.chamansahu.kuberlekh"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.1.1"
         manifestPlaceholders["appLabel"] = "KuberLekh"
+        // Tester tools (notification sample collector + Share samples): only the QA build has them.
+        resValue("bool", "qa_tools", "false")
     }
 
     signingConfigs {
@@ -50,6 +52,16 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
+        // For testers only (Firebase App Distribution, never Play): the release app plus tester tools.
+        // Same application id and signing key as release, so it installs over a tester's release app and
+        // keeps their data; "-qa" in the version and "KuberLekh QA" as the name show which one it is.
+        create("qa") {
+            initWith(getByName("release"))
+            versionNameSuffix = "-qa"
+            manifestPlaceholders["appLabel"] = "KuberLekh QA"
+            resValue("bool", "qa_tools", "true")
+            matchingFallbacks += listOf("release")
         }
     }
 

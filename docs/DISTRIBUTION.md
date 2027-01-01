@@ -58,3 +58,14 @@ Tell them: all data stays on their phone; nothing is sent to you. Feedback by Wh
 From 2027 Google adds developer verification for sideloaded apps (rolling out globally from
 January, full enforcement ~March 2027): verify the developer identity in Play Console / Android
 Developer Console before then, or testers face a 24-hour "advanced" install.
+
+## QA build for testers (1 Jan 2027)
+
+`tools/distribute.sh "notes"` now sends the **QA** build by default: the release app plus tester tools
+(Settings shows "Thanks for testing" with notification access, Collect samples, Share samples, Send report).
+It has the same application id and signing key as release, so it installs over a tester's release app and
+keeps their data; it shows as "KuberLekh QA" with "-qa" in the version. Bump `versionCode` for each build.
+
+- Send the plain release build instead: `VARIANT=release tools/distribute.sh "notes"`.
+- **Never upload the QA build to Play.** Play gets `./gradlew :androidApp:bundleRelease` only.
+- Later idea (not built): a hidden "Tester tools" switch in the release build instead of a QA build.

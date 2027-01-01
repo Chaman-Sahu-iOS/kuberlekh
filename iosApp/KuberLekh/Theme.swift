@@ -35,6 +35,12 @@ enum Theme {
         }
     }
 
+    /// A category's colour: the user's own colour ("#7A5AD8") when set, else its group's.
+    static func category(group: String, color: String) -> Color {
+        guard color.hasPrefix("#"), let v = UInt32(color.dropFirst(), radix: 16) else { return self.group(group) }
+        return Color(hex: v)
+    }
+
     /// Spends plain, money in green, not counted grey.
     static func tone(_ tone: String) -> Color {
         switch tone {

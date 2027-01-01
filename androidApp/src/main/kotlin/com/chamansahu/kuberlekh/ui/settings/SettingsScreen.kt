@@ -155,6 +155,32 @@ fun SettingsScreen(state: AppState, contentPadding: PaddingValues, onBack: () ->
                 Text("Settings", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             }
         }
+        // QA build only (testers): ask for notification samples and make sharing them one tap.
+        if (state.isQaBuild) item {
+            SectionCard(container = MaterialTheme.colorScheme.secondaryContainer) {
+                Text("Thanks for testing KuberLekh", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text(
+                    "Help the app read more payment apps: 1. Allow notification access. 2. Turn on Collect samples. " +
+                        "3. After a few days of normal payments, tap Share samples. Numbers, phones and emails are hidden " +
+                        "before anything is saved, and you pick the app to send with.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                if (!notifAllowed) {
+                    OutlinedButton(onClick = {
+                        context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }) { Text("Allow notification access") }
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Collect samples · $sampleCount saved", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        Switch(checked = samplesOn, onCheckedChange = { samplesOn = it; state.setSamplesOn(it) })
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (sampleCount > 0) Button(onClick = { state.samplesIntent()?.let(context::startActivity) }) { Text("Share samples") }
+                    OutlinedButton(onClick = { context.startActivity(state.reportIntent()) }) { Text("Send report") }
+                }
+            }
+        }
         item {
             SectionCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -288,14 +314,18 @@ fun SettingsScreen(state: AppState, contentPadding: PaddingValues, onBack: () ->
                 if (state.canCollectSamples && notifAllowed) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("Collect masked samples (testing)", style = MaterialTheme.typography.bodyMedium)
-                            Text("$sampleCount saved on this phone · debug builds only", style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Collect notification samples (testers)", style = MaterialTheme.typography.bodyMedium)
+                            Text("$sampleCount saved on this phone · helps the app read more payment apps. Numbers, phones and emails are hidden; payee names may stay.",
+                                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Switch(checked = samplesOn, onCheckedChange = { samplesOn = it; state.setSamplesOn(it) })
                     }
                     if (sampleCount > 0) {
-                        TextButton(onClick = { state.clearSamples(); sampleCount = 0 }) { Text("Delete samples") }
+                        val context = androidx.compose.ui.platform.LocalContext.current
+                        Row {
+                            TextButton(onClick = { state.samplesIntent()?.let(context::startActivity) }) { Text("Share samples") }
+                            TextButton(onClick = { state.clearSamples(); sampleCount = 0 }) { Text("Delete samples") }
+                        }
                     }
                 }
             }
@@ -350,14 +380,17 @@ fun SettingsScreen(state: AppState, contentPadding: PaddingValues, onBack: () ->
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                var recolor by remember { mutableStateOf<com.chamansahu.kuberlekh.core.categorize.CategoryInfo?>(null) }
+                recolor?.let { c -> com.chamansahu.kuberlekh.ui.category.CategoryColorDialog(state, c) { recolor = null } }
                 custom.forEach { c ->
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Dot(AppColors.group(c.group))
+                        Dot(AppColors.category(c))
                         Column(Modifier.weight(1f).padding(start = 8.dp)) {
                             Text(c.short, style = MaterialTheme.typography.bodyMedium)
                             Text(CategoryCatalog.groupNames[c.group] ?: "Other", style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
+                        TextButton(onClick = { recolor = c }) { Text("Colour") }
                         TextButton(onClick = { deleteCategory = c.id to c.short }) {
                             Text("Delete", color = MaterialTheme.colorScheme.error)
                         }
@@ -385,7 +418,16 @@ fun SettingsScreen(state: AppState, contentPadding: PaddingValues, onBack: () ->
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                OutlinedButton(onClick = onOpenAnalytics) { Text("Open analytics & logs") }
+                val context = androidx.compose.ui.platform.LocalContext.current
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = onOpenAnalytics) { Text("Open analytics & logs") }
+                    OutlinedButton(onClick = { context.startActivity(state.reportIntent()) }) { Text("Send report") }
+                }
+                Text(
+                    "Something wrong or missing? Send report attaches the log (kept 3 months, no personal data) to an email to the developer. You choose the app and can read it first.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
         item { BackupSection(state) }

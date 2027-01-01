@@ -35,6 +35,17 @@ object AppColors {
     val bad = Color(0xFFC8423A)
 
     /** One colour per category group, used for dots, avatars and bars. */
+    /** "#7A5AD8" → colour (the user's colour for their own category). */
+    fun hex(value: String): Color = Color(("FF" + value.removePrefix("#")).toLong(16))
+
+    /** A category's colour: the one the user picked for their own category, else its group's. */
+    fun category(c: com.chamansahu.kuberlekh.core.categorize.CategoryInfo): Color = c.color?.let(::hex) ?: group(c.group)
+
+    /** Same, from a transaction's category id (null = no category). */
+    fun category(id: String?): Color =
+        com.chamansahu.kuberlekh.core.categorize.CategoryCatalog.colorOf(id)?.let(::hex)
+            ?: group(com.chamansahu.kuberlekh.core.categorize.CategoryCatalog.groupOf(id))
+
     fun group(group: String): Color = when (group) {
         "food" -> Color(0xFFD9831F)
         "groceries" -> Color(0xFF17865A)

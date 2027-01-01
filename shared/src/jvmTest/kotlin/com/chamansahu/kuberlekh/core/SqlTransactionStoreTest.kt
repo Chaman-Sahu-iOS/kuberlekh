@@ -94,4 +94,12 @@ class SqlTransactionStoreTest {
         assertTrue(SqlSplitStore(driver).people().isEmpty())
         assertEquals(device, SqlSplitStore(driver).deviceId())
     }
+
+    @Test fun categoryColourSurvivesAReload() {
+        val driver = newDriver()
+        val e = ExpenseEngine(store = SqlTransactionStore(driver), rules = SqlCategoryRuleStore(driver) { 0L })
+        val pets = e.addCategory("Pet care", "home", "#B0478F")!!
+        val reread = SqlCategoryRuleStore(driver) { 0L }.customCategories().single { it.id == pets.id }
+        assertEquals("#B0478F", reread.color)
+    }
 }

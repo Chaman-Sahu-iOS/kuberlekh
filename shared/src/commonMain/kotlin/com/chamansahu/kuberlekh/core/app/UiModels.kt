@@ -35,10 +35,13 @@ data class UiTxn(
     /** "No category yet" when there is none. */
     val categoryName: String,
     val occurredAtMillis: Long,
+    /** The category's own colour ("#7A5AD8") if the user picked one, else "" (use [group]'s colour). */
+    val color: String = "",
 )
 
 /** [label] is the short name shown on chips ("Groceries"); [name] the full one ("Food › Groceries"). Not "short": a C keyword, renamed in Swift. */
-data class UiCategory(val id: String, val label: String, val name: String, val group: String)
+/** [color] "#7A5AD8" when the user picked one for their own category, else "" (use the group's colour). */
+data class UiCategory(val id: String, val label: String, val name: String, val group: String, val color: String = "")
 
 /** A choice in a filter menu. [key] is what goes back in the filter ("food", "UPI", "2026-12"). */
 data class UiOption(val key: String, val label: String)

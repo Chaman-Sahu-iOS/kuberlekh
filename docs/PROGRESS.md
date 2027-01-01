@@ -16,9 +16,9 @@ Update it at the end of every working session (newest entry on top of the log).
 
 | Area | Status |
 | --- | --- |
-| Shared KMP core (filter, parser, matcher, enricher, categorizer, learning, self-transfer, insights, search, backup, money roles, balance gaps, statement import, display layer `core/app`, analytics `core/log`, split with friends `core/split`) | Done, **210 core tests** passing |
+| Shared KMP core (filter, parser, matcher, enricher, categorizer, learning, self-transfer, insights, search, backup, money roles, balance gaps, statement import, display layer `core/app`, analytics `core/log`, split with friends `core/split`) | Done, **215 core tests** passing |
 | Parser templates (`parser-templates/v1/templates.json`) | 110 templates (103 verified on real SMS; 30 merchant `enrich`) + 48 ignore rules |
-| Encrypted storage (SQLDelight + SQLCipher) | Android (Keystore-wrapped key) and iPhone (Keychain key, this device only); schema **v10** (v9 split tables, v10 split sync). **Never deleted on an open error**: kept aside and recovered later |
+| Encrypted storage (SQLDelight + SQLCipher) | Android (Keystore-wrapped key) and iPhone (Keychain key, this device only); schema **v11** (v9 split tables, v10 split sync, v11 category colours). **Never deleted on an open error**: kept aside and recovered later |
 | Capture | Android: bank SMS (6-month import + live), optional payment-app notifications and bank email alerts. iPhone: "Log bank message" Shortcuts action (Rs / INR / ₹ automations) with guided setup and "Did it work?" check. Both: bank statement import (CSV / .xlsx) |
 | Review, categories, spending rules | As before: ask only when unsure, learn per payee/payer; only spends count, only shop refunds reduce them; Money in kept separate |
 | Screens (both apps) | Home, Activity (review, search + filters), Add, transaction page, Insights (trend, pace, day by day, donut, payees, methods, Money in), Split (people, split a spend, settle-up, send summary), Settings, Analytics & logs, bubble tour on Home |
@@ -40,6 +40,8 @@ Update it at the end of every working session (newest entry on top of the log).
 6. **Play Console** (account created 31 Dec, personal): internal test first; closed test with 12+ testers for 14 days before production; privacy policy URL, Data safety, SMS Permissions Declaration ("SMS-based money management").
 
 ## Open items / blockers
+
+- **Remind Chaman:** decide later whether to replace the QA build with a hidden "Tester tools" switch in the release build (risks: a normal user could turn on sample collection; extra tester code in the Play build; must stay off by default, masked, and disclosed in the privacy policy).
 
 - **Chaman:** buy kuberlekh.com + kuberlekh.in (check availability first); IP India trademark search for "KuberLekh"/"Kuber", classes 9 and 36 (Kuber Accounting exists).
 - 15 of ~27 recent review items are Central Bank UPI debits whose SMS has no payee at all ("debited … via UPI with Ref No."); they can only be categorised by the user (grouped card, "Leave all uncategorised").
@@ -76,6 +78,14 @@ adb pair <ip>:<pair-port>   &&   adb connect <ip>:<connect-port>
 Working rules: security at every step (`docs/SECURITY.md`); no permission before its feature; all money logic in `shared/` (never in UI code); amounts are integer paise; templates are JSON data, regenerate the Kotlin copy with `tools/gen_bundled_templates.py` after edits.
 
 ## Log (newest first)
+
+### 1 Jan 2027 (reports, backup interval, QA build, category colours, split polish)
+- **Analytics:** log kept 90 days (max 20,000 events), busy actions counted once a minute (search, Insights). **Send report** in Settings and Analytics on both apps: text file (version, OS/model, usage, capture health, log; no personal data) via the share sheet with chamansahu.dev@gmail.com filled in.
+- **Automatic backup interval:** Daily / Every 3 days / Weekly (Android chips, iPhone picker).
+- **QA build** (Android `qa` build type = release + tester tools, same id/key, "KuberLekh QA"): Settings card asks testers for notification access + Collect samples, **Share samples** (masked, digits → 9) and Send report. `tools/distribute.sh` sends QA by default (`VARIANT=release` for plain release).
+- **Category colours:** pick a colour when making your own category, change it later (Settings → Your categories → Colour). Schema v11 (`10.sqm`), in backups. Rows, avatars and chips use it; group totals keep group colours.
+- **Split:** "Send update?" right after a split / settle-up / paid-for-me with a paired friend (both apps); iPhone opens `.klsplit` from WhatsApp / Files / AirDrop (exported UTI in `project.yml`, run `xcodegen generate`); settle-up questions use the payer's name from the SMS (any amount up to what's open) and say why they ask; Split tab in the bubble tour + a Split tip.
+- 215 core tests.
 
 ### 31 Dec 2026 (pairing fix, conflicts cleaned)
 - Bug: "Show my code" saved the pairing at once, so closing the code still showed "Paired". Now one "Pair with <name>'s phone" screen: shows your QR + code (kept only on Done), or scan / type theirs (then your first update is sent at once). States: not paired / almost paired (Cancel pairing) / paired (after their first update is imported). 210 core tests.

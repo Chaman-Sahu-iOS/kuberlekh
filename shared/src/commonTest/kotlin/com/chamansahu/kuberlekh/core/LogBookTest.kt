@@ -62,4 +62,40 @@ class LogBookTest {
         assertTrue(log.all().size in 10..12)
         assertTrue(compacted > 0)
     }
+
+    @Test fun keptForThreeMonthsAndBusyActionsCountedOnce() {
+        val day = 86_400_000L
+        val log = book()
+        var compacted = 0
+        log.onCompact = { compacted++ }
+        log.info(Feature.APP, "start")
+        clock += 30 * day
+        log.info(Feature.APP, "start")
+        clock += 62 * day // first event is now 92 days old
+        log.info(Feature.APP, "start")
+        assertEquals(2, log.all().size)
+        assertTrue(compacted >= 1)
+        // Loading an old file drops what's past 3 months too.
+        val old = listOf(LogBook.encode(com.chamansahu.kuberlekh.core.log.LogEvent(clock - 100 * day, LogLevel.INFO, Feature.APP, "start")))
+        log.load(old + log.lines())
+        assertEquals(2, log.all().size)
+        // Search typed many times in a minute: counted once.
+        repeat(5) { log.once(Feature.SCREEN, "search_used"); clock += 1000 }
+        assertEquals(1, log.all().count { it.name == "search_used" })
+        clock += 60_000
+        log.once(Feature.SCREEN, "search_used")
+        assertEquals(2, log.all().count { it.name == "search_used" })
+    }
+
+    @Test fun reportHasUsageHealthAndLogButNoPersonalData() {
+        val log = book()
+        val e = ExpenseEngine().also { it.log = log }
+        e.ingest(TestData.sms("AD-SBIUPI", TestData.SBI_UPI))
+        e.addManual(Money(4500), "sabzi from Ramesh", PaymentMode.CASH, TestData.T0)
+        val r = LogReport.report(log, 330, clock, "0.1.1 (2) Android", "Android 15")
+        assertTrue(r.startsWith("KuberLekh report"))
+        assertTrue("App: 0.1.1 (2) Android" in r)
+        assertTrue("== Usage" in r && "== Capture health" in r && "SBIUPI" in r)
+        assertFalse("Ramesh" in r || "UDUPI" in r.uppercase() || "240" in r)
+    }
 }

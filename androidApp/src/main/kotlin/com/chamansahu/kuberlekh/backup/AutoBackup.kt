@@ -17,12 +17,15 @@ import com.chamansahu.kuberlekh.core.backup.BackupJson
  * could bring everything back isn't overwritten.
  */
 object AutoBackup {
-    private const val EVERY_MILLIS = 20 * 3_600_000L // about once a day, whenever the app is opened
+    /** A few hours' slack, so "daily" still runs if you open the app a bit earlier than yesterday. */
+    private const val SLACK_MILLIS = 4 * 3_600_000L
     private val NAMES = listOf("KuberLekh-auto-1.klbackup", "KuberLekh-auto-2.klbackup")
 
     fun isOn(host: EngineHost): Boolean = host.settings.autoBackupFolder() != null && host.settings.autoBackupPassword() != null
 
-    fun due(host: EngineHost, now: Long): Boolean = isOn(host) && now - host.settings.autoBackupLastAt() >= EVERY_MILLIS
+    /** Every 1, 3 or 7 days (Settings), whenever the app is opened after that. */
+    fun due(host: EngineHost, now: Long): Boolean =
+        isOn(host) && now - host.settings.autoBackupLastAt() >= host.settings.autoBackupEveryDays() * 86_400_000L - SLACK_MILLIS
 
     /**
      * Writes the backup now. [force] skips the "far fewer entries" check (the user asked for it).

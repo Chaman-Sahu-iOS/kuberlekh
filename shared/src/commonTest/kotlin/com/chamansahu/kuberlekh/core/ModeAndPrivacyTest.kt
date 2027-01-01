@@ -52,4 +52,9 @@ class ModeAndPrivacyTest {
         val masked = Masker.mask("INR 150000 debited")
         assertTrue("150000" in masked, masked)
     }
+
+    @Test fun samplesForSharingKeepShapeNotValues() {
+        val out = com.chamansahu.kuberlekh.core.privacy.Masker.forSharing("Rs.240.00 paid to Swiggy on 21-11-26, ref 412345678901, call 9876543210")
+        assertEquals("Rs.999.99 paid to Swiggy on 99-99-99, ref ############, call **********", out)
+    }
 }

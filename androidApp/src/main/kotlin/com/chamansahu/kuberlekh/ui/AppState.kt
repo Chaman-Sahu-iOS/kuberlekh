@@ -110,11 +110,15 @@ class AppState(
         return d.year to d.month
     }
 
-    fun search(f: com.chamansahu.kuberlekh.core.insights.TransactionFilter): com.chamansahu.kuberlekh.core.insights.SearchResult =
-        host.read { com.chamansahu.kuberlekh.core.insights.Search.run(it.transactions(), f, offsetMinutes) }
+    fun search(f: com.chamansahu.kuberlekh.core.insights.TransactionFilter): com.chamansahu.kuberlekh.core.insights.SearchResult {
+        if (f != com.chamansahu.kuberlekh.core.insights.TransactionFilter()) logOnce(Feature.SCREEN, "search_used")
+        return host.read { com.chamansahu.kuberlekh.core.insights.Search.run(it.transactions(), f, offsetMinutes) }
+    }
 
-    fun monthReport(year: Int, month: Int): com.chamansahu.kuberlekh.core.insights.MonthReport =
-        host.read { com.chamansahu.kuberlekh.core.insights.MonthInsights.report(it.transactions(), year, month, now(), offsetMinutes) }
+    fun monthReport(year: Int, month: Int): com.chamansahu.kuberlekh.core.insights.MonthReport {
+        logOnce(Feature.SCREEN, "insights_viewed")
+        return host.read { com.chamansahu.kuberlekh.core.insights.MonthInsights.report(it.transactions(), year, month, now(), offsetMinutes) }
+    }
 
     fun home(): HomeSummary = host.read { Insights.home(it.transactions(), now(), offsetMinutes) }
     fun transactions(): List<Transaction> = host.read { it.transactions() }
@@ -281,13 +285,23 @@ class AppState(
     fun renamePerson(id: String, name: String): Boolean = splitWrite { it.renamePerson(id, name) }
     fun removePerson(id: String): Boolean = splitWrite { it.removePerson(id) }
     /** "" when saved, else the problem to show. */
-    fun saveSplit(txnId: String, personIds: List<String>, amounts: List<String>): String =
-        splitWrite { it.save(txnId, personIds, amounts, now()) }
+    fun saveSplit(txnId: String, personIds: List<String>, amounts: List<String>): String {
+        val before = splitRead { it.editor(txnId)?.shares?.filter { s -> s.selected }?.map { s -> s.personId }.orEmpty() }
+        return splitWrite { it.save(txnId, personIds, amounts, now()) }.also { if (it.isEmpty()) offerSend(before + personIds) }
+    }
     fun addPaidForMe(personId: String, amount: String, what: String, categoryId: String, occurredAtMillis: Long): Boolean =
-        splitWrite { it.addPaidForMe(personId, amount, what, categoryId, occurredAtMillis, now()) }
+        splitWrite { it.addPaidForMe(personId, amount, what, categoryId, occurredAtMillis, now()) }.also { if (it) offerSend(listOf(personId)) }
+
+    /** Paired friends a change just affected: the app offers "Send update" at once (fewer taps). */
+    var sendPrompt by mutableStateOf<List<com.chamansahu.kuberlekh.core.app.UiOption>>(emptyList())
+        private set
+    private fun offerSend(personIds: List<String>) { sendPrompt = splitRead { it.pairedAmong(personIds.distinct()) } }
+    fun dismissSendPrompt() { sendPrompt = emptyList() }
     /** "" when saved, else the problem to show. */
-    fun settle(personId: String, amount: String, theyPaid: Boolean): String = splitWrite { it.settle(personId, amount, theyPaid, now()) }
-    fun settleWithPayment(paymentId: String, personId: String): Boolean = splitWrite { it.settleWithPayment(paymentId, personId, now()) }
+    fun settle(personId: String, amount: String, theyPaid: Boolean): String =
+        splitWrite { it.settle(personId, amount, theyPaid, now()) }.also { if (it.isEmpty()) offerSend(listOf(personId)) }
+    fun settleWithPayment(paymentId: String, personId: String): Boolean =
+        splitWrite { it.settleWithPayment(paymentId, personId, now()) }.also { if (it) offerSend(listOf(personId)) }
     fun notASettle(paymentId: String) = splitWrite { it.notASettle(paymentId) }
     fun removeSplitRow(dueId: String): Boolean = splitWrite { it.removeRow(dueId, now()) }
 
@@ -497,6 +511,41 @@ class AppState(
 
     fun logExport(): String = host.readLog { LogReport.export(it, offsetMinutes) }
 
+    /** Counts a busy action at most once a minute (search typed, month switched). */
+    fun logOnce(feature: String, name: String) = host.readLog { it.once(feature, name) }
+
+    /** "0.1.1 (2)" and "-qa"/"-debug" suffix included. */
+    fun appVersion(): String {
+        val info = context.packageManager.getPackageInfo(context.packageName, 0)
+        val code = if (android.os.Build.VERSION.SDK_INT >= 28) info.longVersionCode else @Suppress("DEPRECATION") info.versionCode.toLong()
+        return "${info.versionName} ($code)"
+    }
+
+    /**
+     * "Send report": a text file with usage, capture health and the log (no personal data), handed to
+     * the app the user picks (email is filled in for Gmail and other mail apps). Nothing is sent by itself.
+     */
+    fun reportIntent(): android.content.Intent {
+        val app = "${appVersion()} Android"
+        val device = "Android ${android.os.Build.VERSION.RELEASE} · ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}"
+        val text = host.readLog { LogReport.report(it, offsetMinutes, now(), app, device) }
+        val dir = java.io.File(context.cacheDir, "reports").apply { mkdirs() }
+        dir.listFiles()?.forEach { it.delete() } // only older reports live here
+        val file = java.io.File(dir, "kuberlekh-report.txt").apply { writeText(text) }
+        val uri = androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".files", file)
+        val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(android.content.Intent.EXTRA_EMAIL, arrayOf(com.chamansahu.kuberlekh.core.app.UiCore.SUPPORT_EMAIL))
+            putExtra(android.content.Intent.EXTRA_SUBJECT, "KuberLekh report $app")
+            putExtra(android.content.Intent.EXTRA_TEXT, "Report from KuberLekh attached (no amounts, names or message text).\nWhat happened: ")
+            putExtra(android.content.Intent.EXTRA_STREAM, uri)
+            clipData = android.content.ClipData.newRawUri("", uri)
+            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        log(Feature.APP, "report_shared")
+        return android.content.Intent.createChooser(send, "Send report")
+    }
+
     fun clearLog() {
         host.readLog { it.clear() }
         notice = "Log cleared."
@@ -508,6 +557,12 @@ class AppState(
     fun autoBackupOn(): Boolean = com.chamansahu.kuberlekh.backup.AutoBackup.isOn(host)
     fun autoBackupLastAt(): Long = host.settings.autoBackupLastAt()
     fun autoBackupProblem(): String? = host.settings.autoBackupProblem()
+    fun autoBackupEveryDays(): Int = host.settings.autoBackupEveryDays()
+    fun setAutoBackupEveryDays(days: Int) {
+        host.settings.setAutoBackupEveryDays(days)
+        log(Feature.SETTINGS, "auto_backup_every", "days=$days")
+        version++
+    }
 
     /** Turns on the daily backup to [folder] (a folder the user picked), then backs up right away. */
     fun setUpAutoBackup(folder: Uri, password: CharArray) {
@@ -569,10 +624,15 @@ class AppState(
     // ---- your own categories ----
 
     /** Creates a category; returns its id, or null if the name isn't allowed. */
-    fun addCategory(name: String, group: String): String? {
-        val info = host.write { it.addCategory(name, group) } ?: return null
+    fun addCategory(name: String, group: String, color: String? = null): String? {
+        val info = host.write { it.addCategory(name, group, color) } ?: return null
         notice = "Added \"${info.short}\"."
         return info.id
+    }
+
+    /** Your own category's colour (null = its group's colour). */
+    fun setCategoryColor(id: String, color: String?) {
+        if (host.write { it.setCategoryColor(id, color) }) notice = "Colour changed."
     }
 
     fun customCategories(): List<com.chamansahu.kuberlekh.core.categorize.CategoryInfo> =
@@ -659,6 +719,28 @@ class AppState(
     fun setSamplesOn(on: Boolean) = NotificationSamples.setOn(context, on)
     fun sampleCount(): Int = NotificationSamples.count(context)
     fun clearSamples() = NotificationSamples.clear(context)
+    /** True in the QA build for testers (and debug): shows the tester tools. */
+    val isQaBuild: Boolean get() = context.resources.getBoolean(com.chamansahu.kuberlekh.R.bool.qa_tools)
+
+    /** Share masked notification samples with the developer (QA/debug builds), email filled in. */
+    fun samplesIntent(): android.content.Intent? {
+        val text = NotificationSamples.shareText(context).takeIf { it.isNotBlank() } ?: return null
+        val dir = java.io.File(context.cacheDir, "reports").apply { mkdirs() }
+        val file = java.io.File(dir, "kuberlekh-notification-samples.txt").apply {
+            writeText("KuberLekh notification samples (masked: numbers, phones and emails hidden, digits shown as 9)\napp ${appVersion()}\n\n$text\n")
+        }
+        val uri = androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".files", file)
+        val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(android.content.Intent.EXTRA_EMAIL, arrayOf(com.chamansahu.kuberlekh.core.app.UiCore.SUPPORT_EMAIL))
+            putExtra(android.content.Intent.EXTRA_SUBJECT, "KuberLekh notification samples ${appVersion()}")
+            putExtra(android.content.Intent.EXTRA_STREAM, uri)
+            clipData = android.content.ClipData.newRawUri("", uri)
+            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        log(Feature.APP, "samples_shared", "count=${NotificationSamples.count(context)}")
+        return android.content.Intent.createChooser(send, "Send samples")
+    }
 
     /** Reads bank SMS from the inbox on a background thread (first time: last 6 months). */
     fun importSms() {
