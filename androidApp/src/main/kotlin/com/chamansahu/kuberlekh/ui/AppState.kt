@@ -521,14 +521,17 @@ class AppState(
         return "${info.versionName} ($code)"
     }
 
+    private fun deviceLine(): String = "Android ${android.os.Build.VERSION.RELEASE} · ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}"
+
+    /** The report exactly as it will be sent, so the user can read it first. */
+    fun reportText(): String = host.readLog { LogReport.report(it, offsetMinutes, now(), "${appVersion()} Android", deviceLine()) }
+
     /**
      * "Send report": a text file with usage, capture health and the log (no personal data), handed to
      * the app the user picks (email is filled in for Gmail and other mail apps). Nothing is sent by itself.
      */
-    fun reportIntent(): android.content.Intent {
+    fun reportIntent(text: String = reportText()): android.content.Intent {
         val app = "${appVersion()} Android"
-        val device = "Android ${android.os.Build.VERSION.RELEASE} · ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}"
-        val text = host.readLog { LogReport.report(it, offsetMinutes, now(), app, device) }
         val dir = java.io.File(context.cacheDir, "reports").apply { mkdirs() }
         dir.listFiles()?.forEach { it.delete() } // only older reports live here
         val file = java.io.File(dir, "kuberlekh-report.txt").apply { writeText(text) }
@@ -536,7 +539,7 @@ class AppState(
         val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
             type = "text/plain"
             putExtra(android.content.Intent.EXTRA_EMAIL, arrayOf(com.chamansahu.kuberlekh.core.app.UiCore.SUPPORT_EMAIL))
-            putExtra(android.content.Intent.EXTRA_SUBJECT, "KuberLekh report $app")
+            putExtra(android.content.Intent.EXTRA_SUBJECT, "${com.chamansahu.kuberlekh.core.app.UiHelp.REPORT_SUBJECT} · $app")
             putExtra(android.content.Intent.EXTRA_TEXT, "Report from KuberLekh attached (no amounts, names or message text).\nWhat happened: ")
             putExtra(android.content.Intent.EXTRA_STREAM, uri)
             clipData = android.content.ClipData.newRawUri("", uri)
@@ -544,6 +547,24 @@ class AppState(
         }
         log(Feature.APP, "report_shared")
         return android.content.Intent.createChooser(send, "Send report")
+    }
+
+    /** "Ask a question": opens an email app with the support address; only app version and phone model are filled in. */
+    fun questionIntent(): android.content.Intent {
+        val body = com.chamansahu.kuberlekh.core.app.UiHelp.questionBody("${appVersion()} Android", deviceLine())
+        val mail = android.content.Intent(android.content.Intent.ACTION_SENDTO, android.net.Uri.parse("mailto:")).apply {
+            putExtra(android.content.Intent.EXTRA_EMAIL, arrayOf(com.chamansahu.kuberlekh.core.app.UiCore.SUPPORT_EMAIL))
+            putExtra(android.content.Intent.EXTRA_SUBJECT, com.chamansahu.kuberlekh.core.app.UiHelp.QUESTION_SUBJECT)
+            putExtra(android.content.Intent.EXTRA_TEXT, body)
+        }
+        log(Feature.APP, "question_opened")
+        return mail
+    }
+
+    /** Shown when no email app can take the question or report. */
+    fun noEmailApp() {
+        notice = "No email app found. Write to ${com.chamansahu.kuberlekh.core.app.UiCore.SUPPORT_EMAIL}."
+        version++
     }
 
     fun clearLog() {

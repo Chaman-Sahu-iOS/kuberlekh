@@ -68,4 +68,4 @@ keeps their data; it shows as "KuberLekh QA" with "-qa" in the version. Bump `ve
 
 - Send the plain release build instead: `VARIANT=release tools/distribute.sh "notes"`.
 - **Never upload the QA build to Play.** Play gets `./gradlew :androidApp:bundleRelease` only.
-- Later idea (not built): a hidden "Tester tools" switch in the release build instead of a QA build.
+- Decided (2 Jan 2027): tester tools never go in the Play build, not even hidden. Use the QA build.

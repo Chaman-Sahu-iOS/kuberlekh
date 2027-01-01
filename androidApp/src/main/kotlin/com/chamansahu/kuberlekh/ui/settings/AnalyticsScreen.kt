@@ -195,7 +195,7 @@ private fun LogList(
                     style = MaterialTheme.typography.labelLarge)
                 if (levels.isNotEmpty() || features.isNotEmpty()) TextButton(onClick = { onLevels(emptySet()); onFeatures(emptySet()) }) { Text("Clear filters") }
                 val context = androidx.compose.ui.platform.LocalContext.current
-                TextButton(onClick = { context.startActivity(state.reportIntent()) }) { Text("Send report") }
+                SendReportButton(state, text = true)
                 TextButton(onClick = onExport) { Text("Export") }
                 TextButton(onClick = onClear) { Text("Clear", color = MaterialTheme.colorScheme.error) }
             }

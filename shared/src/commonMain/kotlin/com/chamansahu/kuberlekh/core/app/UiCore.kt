@@ -491,6 +491,12 @@ class UiCore(private val engine: ExpenseEngine, var offsetMinutes: Int) {
     fun logReport(nowMillis: Long, app: String, device: String): String =
         engine.log?.let { LogReport.report(it, offsetMinutes, nowMillis, app, device) } ?: ""
 
+    /** Settings → Help & support → Quick help (works offline). */
+    fun helpItems(): List<UiHelpItem> = UiHelp.items
+
+    /** Email body for "Ask a question": space to write, then app version and phone model only. */
+    fun questionBody(app: String, device: String): String = UiHelp.questionBody(app, device)
+
     /** Counts a busy action at most once a minute (search typed, month switched). */
     fun logOnce(feature: String, name: String) { engine.log?.once(feature, name) }
 

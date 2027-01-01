@@ -25,6 +25,12 @@ scanner is deliberately **not** used, because it sends usage data to Google.
 
 Resulting store label: **"No data collected · No data shared with third parties"**.
 
+**Send report / Report a problem / Ask a question (in every build, 2 Jan 2027).** The app never transmits
+these: it shows the report, then the user sends it from their own email app. That is why the answer above
+stays **No**. If a reviewer asks, or Google's guidance changes, switch to declaring **App info and performance
+→ Diagnostics** (and Other app performance data): collected, optional, not shared, purpose *App functionality*
+and *Analytics*, not encrypted in transit (email), deletable on request by email. Nothing else changes.
+
 If you ever add Firebase, Crashlytics, ads or any sync, this changes completely: update this file, the
 privacy policy and the form first.
 

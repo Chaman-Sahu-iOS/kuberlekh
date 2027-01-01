@@ -164,11 +164,17 @@ final class AppModel: ObservableObject, @unchecked Sendable {
     }
 
     /// A text file with usage, capture health and the log (no personal data) to share with the developer.
-    func reportFile() async -> URL? {
-        let app = "\(Self.appVersion) iPhone"
+    /// "iOS 18.2 · iPhone15,2": phone model and system only, nothing personal.
+    static var deviceLine: String {
         var sys = utsname(); uname(&sys)
         let model = withUnsafeBytes(of: &sys.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
-        let device = "iOS \(UIDevice.current.systemVersion) · \(model)"
+        return "iOS \(UIDevice.current.systemVersion) · \(model)"
+    }
+
+    /// The report text (shown to the user first) and the file that gets shared. No personal data.
+    func report() async -> (url: URL, text: String)? {
+        let app = "\(Self.appVersion) iPhone"
+        let device = Self.deviceLine
         let now = Self.now
         guard let text = await read({ $0.logReport(nowMillis: now, app: app, device: device) }) else { return nil }
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("reports", isDirectory: true)
@@ -177,11 +183,23 @@ final class AppModel: ObservableObject, @unchecked Sendable {
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             let url = dir.appendingPathComponent("kuberlekh-report.txt")
             try Data(text.utf8).write(to: url, options: [.atomic, .completeFileProtection])
-            log("app", "report_shared")
-            return url
+            return (url, text)
         } catch {
             return nil
         }
+    }
+
+    /// "Ask a question": a mailto link with the support address; the body holds only app version and phone model.
+    func questionURL() async -> URL? {
+        let app = "\(Self.appVersion) iPhone"
+        let device = Self.deviceLine
+        guard let body = await read({ $0.questionBody(app: app, device: device) }) else { return nil }
+        var parts = URLComponents()
+        parts.scheme = "mailto"
+        parts.path = "chamansahu.dev@gmail.com"
+        parts.queryItems = [URLQueryItem(name: "subject", value: "KuberLekh question"), URLQueryItem(name: "body", value: body)]
+        log("app", "question_opened")
+        return parts.url
     }
 
     // MARK: - Automatic daily backup (AutoBackup.swift)

@@ -11,6 +11,8 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
+            // Help first: people open Settings most often when something is wrong.
+            HelpSection()
             LockSection()
             Section {
                 NavigationLink(model.smsReceived == 0 ? "Set up bank SMS capture (2 min)" : "Bank SMS capture") { SmsSetupView() }
@@ -46,7 +48,7 @@ struct SettingsView: View {
                 NavigationLink("Analytics & logs") { AnalyticsView() }
                 SendReportButton()
             } footer: {
-                Text("What the app did, on this iPhone only: feature use, how well bank messages are read, and errors. No amounts, names or message text. Kept 3 months. Send report attaches it to an email to the developer (chamansahu.dev@gmail.com); you choose the app and can read it first.")
+                Text("What the app did, on this iPhone only: feature use, how well bank messages are read, and errors. No amounts, names or message text. Kept 3 months, then deleted. Send report shows it to you first, then attaches it to an email to the developer; nothing leaves the iPhone unless you send it.")
             }
             #if DEBUG
             Section { NavigationLink("Developer tools") { DeveloperView() } }
@@ -438,16 +440,113 @@ private struct BackupSection: View {
 
 /// Asks for the backup password (twice when saving). The password is never stored.
 /// Automatic daily backup to a folder (same as Android): pick a folder once, set a password.
-/// Shares the report file (usage, capture health and log; no personal data) through the share sheet.
+/// "Send report": shows the report first, then shares the file (usage, capture health and log; no personal data).
 struct SendReportButton: View {
     @EnvironmentObject private var model: AppModel
-    @State private var file: ShareItem?
+    var label = "Send report to the developer"
+    var iconOnly = false
+    @State private var preview: ReportPreview?
 
     var body: some View {
-        Button { Task { if let url = await model.reportFile() { file = ShareItem(url: url) } } } label: {
-            Label("Send report to the developer", systemImage: "envelope")
+        Button { Task { if let r = await model.report() { preview = ReportPreview(url: r.url, text: r.text) } } } label: {
+            if iconOnly { Image(systemName: "envelope") } else { Label(label, systemImage: "envelope") }
         }
-        .sheet(item: $file) { ShareSheet(items: [$0.url]) }
+        .accessibilityLabel(label)
+        .sheet(item: $preview) { ReportPreviewSheet(preview: $0) }
+    }
+}
+
+struct ReportPreview: Identifiable {
+    let id = UUID()
+    let url: URL
+    let text: String
+}
+
+/// "What will be sent": the whole report, readable before it goes anywhere.
+private struct ReportPreviewSheet: View {
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+    let preview: ReportPreview
+    @State private var share: ShareItem?
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("App version, phone model, which features were used, how well bank messages were read, and errors. No amounts, names, account numbers or messages.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                    Text(preview.text)
+                        .font(.caption2.monospaced())
+                        .textSelection(.enabled)
+                        .padding(10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(RoundedRectangle(cornerRadius: 10).fill(Color(.secondarySystemBackground)))
+                }
+                .padding()
+            }
+            .navigationTitle("What will be sent")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Send") { model.log("app", "report_shared"); share = ShareItem(url: preview.url) }
+                }
+            }
+            .sheet(item: $share, onDismiss: { dismiss() }) { ShareSheet(items: [$0.url]) }
+        }
+    }
+}
+
+/// Settings → Help & support, in every build: quick answers (offline), a question by email, a problem report.
+private struct HelpSection: View {
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.openURL) private var openURL
+    @State private var noMail = false
+
+    var body: some View {
+        Section {
+            NavigationLink { QuickHelpView() } label: { Label("Quick help", systemImage: "questionmark.circle") }
+            Button {
+                Task {
+                    guard let url = await model.questionURL() else { return }
+                    openURL(url) { ok in if !ok { noMail = true } }
+                }
+            } label: { Label("Ask a question", systemImage: "bubble.left") }
+            .alert("No email app", isPresented: $noMail) { Button("OK") {} } message: {
+                Text("Write to chamansahu.dev@gmail.com from any email app.")
+            }
+            SendReportButton(label: "Report a problem")
+        } header: {
+            Text("Help & support")
+        } footer: {
+            Text("Quick answers work without internet. A question or report goes by your email app, only when you send it.")
+        }
+    }
+}
+
+private struct QuickHelpView: View {
+    @EnvironmentObject private var model: AppModel
+    @State private var items: [UiHelpItem] = []
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(items, id: \.question) { item in
+                    DisclosureGroup {
+                        Text(item.answer).font(.callout).padding(.vertical, 4)
+                    } label: {
+                        Text(item.question).font(.subheadline.weight(.semibold))
+                    }
+                }
+            } footer: {
+                Text("Still stuck? Go back and tap Ask a question, or write to chamansahu.dev@gmail.com.")
+            }
+        }
+        .navigationTitle("Quick help")
+        .task {
+            items = await model.read { $0.helpItems() } ?? []
+            model.log("screen", "help_opened")
+        }
     }
 }
 

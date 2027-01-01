@@ -41,7 +41,7 @@ Update it at the end of every working session (newest entry on top of the log).
 
 ## Open items / blockers
 
-- **Remind Chaman:** decide later whether to replace the QA build with a hidden "Tester tools" switch in the release build (risks: a normal user could turn on sample collection; extra tester code in the Play build; must stay off by default, masked, and disclosed in the privacy policy).
+- Decided 2 Jan 2027: **no tester tools in the Play build, hidden or not.** Notification samples stay in the QA build only. Release builds get Help & support (quick help, ask a question, report a problem) and Send report.
 
 - **Chaman:** buy kuberlekh.com + kuberlekh.in (check availability first); IP India trademark search for "KuberLekh"/"Kuber", classes 9 and 36 (Kuber Accounting exists).
 - 15 of ~27 recent review items are Central Bank UPI debits whose SMS has no payee at all ("debited … via UPI with Ref No."); they can only be categorised by the user (grouped card, "Leave all uncategorised").
@@ -78,6 +78,14 @@ adb pair <ip>:<pair-port>   &&   adb connect <ip>:<connect-port>
 Working rules: security at every step (`docs/SECURITY.md`); no permission before its feature; all money logic in `shared/` (never in UI code); amounts are integer paise; templates are JSON data, regenerate the Kotlin copy with `tools/gen_bundled_templates.py` after edits.
 
 ## Log (newest first)
+
+### 2 Jan 2027 (help & support in every build, 30 category colours, new quick guide)
+
+- Settings → **Help & support** (first card, both apps, every build): Quick help (10 offline answers from shared `core/app/UiHelp`), Ask a question (email to chamansahu.dev@gmail.com with only app version + phone model), Report a problem.
+- **Send report now shows the whole report first** ("What will be sent"), then the share sheet. Same in Analytics.
+- No tester tools in release (decision above). Privacy policy (2 Jan) adds Help and questions; `data-safety.md` notes the fallback declaration (Diagnostics) if Google ever asks.
+- Category colours: 30 in one sideways row with a › arrow on the right. New user guide: https://claude.ai/artifact/HFpKSKN15oXZkv1QZUEFSY
+- 217 core tests pass (`HelpTest` added).
 
 ### 1 Jan 2027 (reports, backup interval, QA build, category colours, split polish)
 - **Analytics:** log kept 90 days (max 20,000 events), busy actions counted once a minute (search, Insights). **Send report** in Settings and Analytics on both apps: text file (version, OS/model, usage, capture health, log; no personal data) via the share sheet with chamansahu.dev@gmail.com filled in.

@@ -177,10 +177,12 @@ fun SettingsScreen(state: AppState, contentPadding: PaddingValues, onBack: () ->
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (sampleCount > 0) Button(onClick = { state.samplesIntent()?.let(context::startActivity) }) { Text("Share samples") }
-                    OutlinedButton(onClick = { context.startActivity(state.reportIntent()) }) { Text("Send report") }
+                    SendReportButton(state)
                 }
             }
         }
+        // Help first: people open Settings most often when something is wrong.
+        item { HelpSupportSection(state) }
         item {
             SectionCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -421,10 +423,10 @@ fun SettingsScreen(state: AppState, contentPadding: PaddingValues, onBack: () ->
                 val context = androidx.compose.ui.platform.LocalContext.current
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = onOpenAnalytics) { Text("Open analytics & logs") }
-                    OutlinedButton(onClick = { context.startActivity(state.reportIntent()) }) { Text("Send report") }
+                    SendReportButton(state)
                 }
                 Text(
-                    "Something wrong or missing? Send report attaches the log (kept 3 months, no personal data) to an email to the developer. You choose the app and can read it first.",
+                    "Kept 3 months, then deleted. Send report shows you the report first, then attaches it to an email to the developer; nothing leaves the phone unless you send it.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
