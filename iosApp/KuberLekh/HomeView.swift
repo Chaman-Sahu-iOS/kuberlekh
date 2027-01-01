@@ -4,6 +4,7 @@ import KuberLekhCore
 /// Month total, daily bars, cards that need you, top categories and recent entries.
 struct HomeView: View {
     @EnvironmentObject private var model: AppModel
+    @State private var showHelp = false
     @EnvironmentObject private var coach: CoachTargets
     @AppStorage("welcomeSeen") private var welcomeSeen = false
     @AppStorage("reminderOn") private var reminderOn = false
@@ -79,6 +80,21 @@ struct HomeView: View {
                 .buttonStyle(.plain)
                 .coachTarget("home.total", coach)
                 Spacer()
+                Button { showHelp = true } label: {
+                    Text("?").font(.headline.weight(.bold))
+                        .foregroundStyle(.primary)
+                        .frame(width: 36, height: 36)
+                        .overlay(Circle().stroke(Color.secondary.opacity(0.6), lineWidth: 1.5))
+                }
+                .accessibilityLabel("Quick help")
+                .padding(.trailing, 4)
+                .sheet(isPresented: $showHelp) {
+                    NavigationStack {
+                        QuickHelpView()
+                            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showHelp = false } } }
+                    }
+                    .environmentObject(model)
+                }
                 Button { model.showSettings = true } label: {
                     Text("Me").font(.caption.weight(.semibold))
                         .foregroundStyle(Color(uiColor: .systemBackground))

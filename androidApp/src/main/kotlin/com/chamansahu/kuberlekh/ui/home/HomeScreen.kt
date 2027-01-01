@@ -2,6 +2,7 @@ package com.chamansahu.kuberlekh.ui.home
 
 import androidx.compose.material3.TextButton
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,7 +23,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
@@ -210,6 +213,19 @@ private fun Header(s: HomeSummary, onOpenInsights: () -> Unit, onOpenSettings: (
                 Text(s.monthLabel, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(s.total.format(), style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.ExtraBold)
             }
+            var help by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+            Box(
+                Modifier
+                    .padding(end = 8.dp)
+                    .size(36.dp)
+                    .border(1.5.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                    .clickable(onClickLabel = "Quick help") { help = true },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("?", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground)
+            }
+            if (help) com.chamansahu.kuberlekh.ui.settings.QuickHelpDialog(onDismiss = { help = false })
             Box(
                 Modifier
                     .coachTarget(coach, "home.me")

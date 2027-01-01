@@ -181,8 +181,6 @@ fun SettingsScreen(state: AppState, contentPadding: PaddingValues, onBack: () ->
                 }
             }
         }
-        // Help first: people open Settings most often when something is wrong.
-        item { HelpSupportSection(state) }
         item {
             SectionCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -433,6 +431,7 @@ fun SettingsScreen(state: AppState, contentPadding: PaddingValues, onBack: () ->
             }
         }
         item { BackupSection(state) }
+        item { HelpSupportSection(state) }
         item {
             SectionCard {
                 Text("Your data", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)

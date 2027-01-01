@@ -81,7 +81,7 @@ Working rules: security at every step (`docs/SECURITY.md`); no permission before
 
 ### 2 Jan 2027 (help & support in every build, 30 category colours, new quick guide)
 
-- Settings → **Help & support** (first card, both apps, every build): Quick help (10 offline answers from shared `core/app/UiHelp`), Ask a question (email to chamansahu.dev@gmail.com with only app version + phone model), Report a problem.
+- Settings → **Help & support** (just above "Your data", both apps, every build; plus a "?" next to Me on Home that opens Quick help): Quick help (10 offline answers from shared `core/app/UiHelp`), Ask a question (email to chamansahu.dev@gmail.com with only app version + phone model), Report a problem.
 - **Send report now shows the whole report first** ("What will be sent"), then the share sheet. Same in Analytics.
 - No tester tools in release (decision above). Privacy policy (2 Jan) adds Help and questions; `data-safety.md` notes the fallback declaration (Diagnostics) if Google ever asks.
 - Category colours: 30 in one sideways row with a › arrow on the right. New user guide: https://claude.ai/artifact/HFpKSKN15oXZkv1QZUEFSY

@@ -11,8 +11,6 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
-            // Help first: people open Settings most often when something is wrong.
-            HelpSection()
             LockSection()
             Section {
                 NavigationLink(model.smsReceived == 0 ? "Set up bank SMS capture (2 min)" : "Bank SMS capture") { SmsSetupView() }
@@ -39,6 +37,7 @@ struct SettingsView: View {
             StatementSection()
             BackupSection()
             AutoBackupSection()
+            HelpSection()
             DataSection()
             Section {
                 Text("On the Add screen, use the microphone on the keyboard to dictate. KuberLekh needs no microphone permission, never records audio and only gets the text, which you check before saving.")
@@ -524,7 +523,8 @@ private struct HelpSection: View {
     }
 }
 
-private struct QuickHelpView: View {
+/// Quick help: from Settings → Help & support and from the "?" on Home.
+struct QuickHelpView: View {
     @EnvironmentObject private var model: AppModel
     @State private var items: [UiHelpItem] = []
 
@@ -539,7 +539,7 @@ private struct QuickHelpView: View {
                     }
                 }
             } footer: {
-                Text("Still stuck? Go back and tap Ask a question, or write to chamansahu.dev@gmail.com.")
+                Text("Still stuck? Settings > Help & support > Ask a question, or write to chamansahu.dev@gmail.com.")
             }
         }
         .navigationTitle("Quick help")

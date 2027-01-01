@@ -110,8 +110,9 @@ fun SendReportButton(state: AppState, label: String = "Send report", text: Boole
     }
 }
 
+/** Quick help, full screen: from Settings → Help & support and from the "?" on Home. */
 @Composable
-private fun QuickHelpDialog(onDismiss: () -> Unit) {
+fun QuickHelpDialog(onDismiss: () -> Unit) {
     var open by remember { mutableStateOf(-1) }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -135,7 +136,7 @@ private fun QuickHelpDialog(onDismiss: () -> Unit) {
                     }
                     item {
                         Text(
-                            "Still stuck? Close this and tap Ask a question, or write to ${UiCore.SUPPORT_EMAIL}.",
+                            "Still stuck? Settings > Help & support > Ask a question, or write to ${UiCore.SUPPORT_EMAIL}.",
                             Modifier.padding(top = 16.dp),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
