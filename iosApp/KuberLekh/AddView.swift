@@ -110,7 +110,7 @@ struct AddView: View {
     private var categoryRow: some View {
         ChipRow {
             ForEach(categories, id: \.id) { c in
-                Chip(label: c.label, selected: categoryId == c.id, dot: Theme.group(c.group)) {
+                Chip(label: c.label, selected: categoryId == c.id, dot: Theme.category(group: c.group, color: c.color)) {
                     categoryId = categoryId == c.id ? nil : c.id
                     categoryPicked = true
                 }

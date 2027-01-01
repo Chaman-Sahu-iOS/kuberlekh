@@ -23,4 +23,10 @@ object Masker {
         }
         return out
     }
+
+    /**
+     * For samples a tester sends to the developer: [mask], then every remaining digit becomes 9, so amounts,
+     * dates and references keep their shape ("Rs.999.99 on 99-Nov-99") but not their values.
+     */
+    fun forSharing(text: String): String = mask(text).replace(Regex("[0-9]"), "9")
 }

@@ -128,6 +128,7 @@ fun KuberLekhApp(state: AppState) {
                 )
                 NavigationBarItem(
                     selected = tab == Tab.SPLIT, onClick = { showSettings = false; showAnalytics = false; openTxnId = null; tab = Tab.SPLIT },
+                    modifier = Modifier.coachTarget(coach, "tab.split"),
                     icon = {
                         BadgedBox(badge = { if (settleCount > 0) Badge { Text("$settleCount") } }) {
                             Icon(painterResource(R.drawable.ic_split), contentDescription = null)
@@ -171,6 +172,27 @@ fun KuberLekhApp(state: AppState) {
             Tab.SPLIT -> SplitScreen(state, padding, onOpenTxn = { openTxnId = it })
             Tab.INSIGHTS -> InsightsScreen(state, padding, onOpen = { openTxnId = it })
         } }
+    }
+    // After a split or settle-up with a paired friend: send them the update now (one tap).
+    val sendTo = state.sendPrompt
+    if (sendTo.isNotEmpty()) {
+        val context = androidx.compose.ui.platform.LocalContext.current
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { state.dismissSendPrompt() },
+            title = { Text("Send update?") },
+            text = { Text("So ${sendTo.joinToString(" and ") { it.label }}'s phone shows the same hisaab. You pick WhatsApp, Quick Share or AirDrop.") },
+            confirmButton = {
+                androidx.compose.foundation.layout.Column {
+                    sendTo.forEach { p ->
+                        androidx.compose.material3.TextButton(onClick = {
+                            state.splitUpdateIntent(p.key, p.label)?.let(context::startActivity)
+                            if (sendTo.size == 1) state.dismissSendPrompt()
+                        }) { Text(if (sendTo.size == 1) "Send" else "Send to ${p.label}") }
+                    }
+                }
+            },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { state.dismissSendPrompt() }) { Text("Later") } },
+        )
     }
     if (!welcomeSeen && tab == Tab.HOME && !showSettings && !showAnalytics && openTxnId == null) {
         com.chamansahu.kuberlekh.ui.tour.CoachTour(coach, onDone = { state.finishWelcome() })

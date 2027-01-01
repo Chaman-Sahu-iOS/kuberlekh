@@ -130,7 +130,7 @@ fun TransactionDetailScreen(state: AppState, id: String, contentPadding: Padding
         // Summary
         SectionCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                MerchantAvatar(prettyMerchant(t.merchant), CategoryCatalog.groupOf(categoryId), size = 44)
+                MerchantAvatar(prettyMerchant(t.merchant), CategoryCatalog.groupOf(categoryId), size = 44, color = AppColors.category(categoryId))
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(prettyMerchant(t.merchant), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -228,7 +228,7 @@ fun TransactionDetailScreen(state: AppState, id: String, contentPadding: Padding
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 choices.forEach { c ->
                     FilterChip(selected = categoryId == c.id, onClick = { categoryId = c.id },
-                        label = { Text(c.short) }, leadingIcon = { Dot(AppColors.group(c.group)) })
+                        label = { Text(c.short) }, leadingIcon = { Dot(AppColors.category(c)) })
                 }
                 if (moneyIn) NewCategoryChip(state, moneyIn = true) { categoryId = it }
                 else if (!showAllCategories) TextButton(onClick = { showAllCategories = true }) { Text("All categories") }

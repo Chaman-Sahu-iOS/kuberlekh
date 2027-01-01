@@ -19,14 +19,14 @@ class SqlCategoryRuleStore(driver: SqlDriver, private val clock: () -> Long) : C
         queries.selectAllRules().executeAsList().forEach { cache[it.merchant_key] = it.category_id }
         aliasQueries.selectAllAliases().executeAsList().forEach { aliases[it.merchant_key] = it.display_name }
         customQueries.selectAllCustom().executeAsList().forEach {
-            custom[it.id] = CategoryCatalog.customInfo(it.id, it.name, it.group_id)
+            custom[it.id] = CategoryCatalog.customInfo(it.id, it.name, it.group_id, it.color)
         }
     }
 
     override fun customCategories(): List<CategoryInfo> = custom.values.toList()
 
     override fun putCustomCategory(info: CategoryInfo) {
-        customQueries.upsertCustom(info.id, info.short, info.group, clock())
+        customQueries.upsertCustom(info.id, info.short, info.group, clock(), info.color)
         custom[info.id] = info
     }
 

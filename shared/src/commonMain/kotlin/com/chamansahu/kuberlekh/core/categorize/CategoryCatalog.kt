@@ -5,7 +5,14 @@ package com.chamansahu.kuberlekh.core.categorize
  * [name] is the full "Group › Category" label; [short] is what fits on a chip and still makes sense
  * on its own ("Groceries · daily needs", not just "Daily needs").
  */
-data class CategoryInfo(val id: String, val name: String, val group: String, val short: String = name.substringAfter("› "))
+data class CategoryInfo(
+    val id: String,
+    val name: String,
+    val group: String,
+    val short: String = name.substringAfter("› "),
+    /** A colour the user picked for their own category ("#7A5AD8", one of [CategoryCatalog.COLORS]); null = the group's colour. */
+    val color: String? = null,
+)
 
 object CategoryCatalog {
     const val UNCATEGORISED = "uncategorised"
@@ -83,12 +90,24 @@ object CategoryCatalog {
 
     fun isCustom(id: String?): Boolean = id?.startsWith(CUSTOM_PREFIX) == true
 
-    /** Builds a user category; [name] is what the user typed, [group] one of [groupNames]. */
-    fun customInfo(id: String, name: String, group: String): CategoryInfo {
+    /** Builds a user category; [name] is what the user typed, [group] one of [groupNames], [color] one of [COLORS] or null. */
+    fun customInfo(id: String, name: String, group: String, color: String? = null): CategoryInfo {
         val g = if (group in groupNames) group else "other"
         val full = if (g == "other") name else "${groupNames.getValue(g)} › $name"
-        return CategoryInfo(id, full, g, name)
+        return CategoryInfo(id, full, g, name, color?.uppercase()?.takeIf { it in COLORS })
     }
+
+    /** Colours a user can give their own categories (30, shown in one row that scrolls sideways): readable with white text. Add new ones only at the end, so saved choices keep working. */
+    val COLORS = listOf(
+        "#D9831F", "#17865A", "#7A5AD8", "#2A8BC9", "#C8423A", "#B0478F",
+        "#0E9AA7", "#8A6A3B", "#D8578A", "#B8860B", "#4A6FA5", "#6B8E23",
+        "#E06A2C", "#A0522D", "#9C6B00", "#5E8C31", "#2E7D32", "#00897B",
+        "#00838F", "#0277BD", "#3F51B5", "#5C6BC0", "#673AB7", "#8E24AA",
+        "#AD1457", "#D81B60", "#6D4C41", "#546E7A", "#455A64", "#37474F",
+    )
+
+    /** The user's colour for this category, or null (then the group's colour is used). */
+    fun colorOf(id: String?): String? = if (isCustom(id)) info(id).color else null
 
     /** Why [name] can't be a new category, or null if it can. Shown to the user as is. */
     fun nameProblem(name: String): String? {

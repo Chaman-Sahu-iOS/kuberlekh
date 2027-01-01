@@ -82,6 +82,9 @@ class SecureSettings(context: Context) {
     fun autoBackupLastAt(): Long = prefs.getLong(KEY_AUTO_LAST, 0L)
     fun autoBackupLastCount(): Int = prefs.getInt(KEY_AUTO_COUNT, 0)
     fun autoBackupProblem(): String? = prefs.getString(KEY_AUTO_PROBLEM, null)
+    /** How often the automatic backup runs: 1 (daily), 3 or 7 days. */
+    fun autoBackupEveryDays(): Int = prefs.getInt(KEY_AUTO_EVERY, 1).takeIf { it in listOf(1, 3, 7) } ?: 1
+    fun setAutoBackupEveryDays(days: Int) { prefs.edit().putInt(KEY_AUTO_EVERY, days).commit() }
 
     fun setAutoBackup(folder: String, password: CharArray) {
         prefs.edit().putString(KEY_AUTO_FOLDER, folder).putString(KEY_AUTO_PW, encrypt(String(password)))
@@ -150,6 +153,7 @@ class SecureSettings(context: Context) {
         const val KEY_AUTO_LAST = "auto_backup_last"
         const val KEY_AUTO_COUNT = "auto_backup_count"
         const val KEY_AUTO_PROBLEM = "auto_backup_problem"
+        const val KEY_AUTO_EVERY = "auto_backup_every_days"
         const val KEYSTORE = "AndroidKeyStore"
         const val KEY_ALIAS = "kuberlekh_settings_v1"
         const val TRANSFORMATION = "AES/GCM/NoPadding"

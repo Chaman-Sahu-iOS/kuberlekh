@@ -126,6 +126,24 @@ object SplitMath {
     }
 
     fun balance(dues: List<Due>): Money = Money(dues.filter { it.active }.sumOf { it.amount.paise })
+
+    private val notNames = setOf("upi", "vpa", "imps", "neft", "rtgs", "transfer", "from", "bank", "paytm", "ybl", "okaxis",
+        "oksbi", "okicici", "okhdfcbank", "ibl", "axl", "apl", "mr", "mrs", "ms", "shri", "smt", "kumar", "kumari", "devi")
+
+    /**
+     * Whether the payer the bank named ("RAHUL K SHARMA", "VPA rahul.k@ybl") looks like this person
+     * ("Rahul"). Words of 3+ letters are compared; a word matches if one starts with the other and the
+     * shorter has 4+ letters, or both are equal. Used only to rank settle-up questions, never to settle.
+     */
+    fun nameMatches(personName: String, payer: String?): Boolean {
+        if (payer.isNullOrBlank()) return false
+        fun words(t: String) = t.lowercase().split(Regex("[^a-z]+")).filter { it.length >= 3 && it !in notNames }
+        val mine = words(personName)
+        val theirs = words(payer.substringBefore('@').replace('.', ' ').replace('_', ' ') + " " + payer)
+        return mine.any { a ->
+            theirs.any { b -> a == b || (minOf(a.length, b.length) >= 4 && (a.startsWith(b) || b.startsWith(a))) }
+        }
+    }
 }
 
 /** Why a split can't be saved; [message] is shown as is. */

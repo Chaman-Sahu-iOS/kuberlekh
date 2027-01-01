@@ -10,7 +10,14 @@ import KuberLekhCore
 /// Keychain (this device only); the folder is a security-scoped bookmark in UserDefaults.
 enum AutoBackup {
     static let names = ["KuberLekh-auto-1.klbackup", "KuberLekh-auto-2.klbackup"]
-    private static let every: Int64 = 20 * 3_600_000 // about once a day
+    /// A few hours' slack, so "daily" still runs if the app is opened a bit earlier than yesterday.
+    private static let slack: Int64 = 4 * 3_600_000
+
+    /// How often: 1 (daily), 3 or 7 days.
+    static var everyDays: Int {
+        get { let v = d.integer(forKey: "autoBackupEveryDays"); return [1, 3, 7].contains(v) ? v : 1 }
+        set { d.set(newValue, forKey: "autoBackupEveryDays") }
+    }
     private static let d = UserDefaults.standard
 
     static var isOn: Bool { d.data(forKey: "autoBackupFolder") != nil && SecureStore.autoBackupPassword() != nil }
@@ -18,7 +25,7 @@ enum AutoBackup {
     static var lastAt: Int64 { Int64(d.double(forKey: "autoBackupLastAt")) }
     static var lastCount: Int { d.integer(forKey: "autoBackupLastCount") }
 
-    static func due(now: Int64) -> Bool { isOn && now - lastAt >= every }
+    static func due(now: Int64) -> Bool { isOn && now - lastAt >= Int64(everyDays) * 86_400_000 - slack }
 
     /// The picked folder's name, for Settings.
     static var folderName: String? { folderURL()?.lastPathComponent }

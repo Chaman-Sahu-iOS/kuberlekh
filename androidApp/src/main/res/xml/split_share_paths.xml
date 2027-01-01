@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Only the split update file is ever shared (cache/split/, encrypted for one friend's phone). -->
+<!--
+    Files the user shares from the app: the split update (cache/split/, encrypted for one friend's phone)
+    and "Send report" (cache/reports/, usage and log with no personal data). Nothing else is reachable.
+-->
 <paths>
     <cache-path name="split" path="split/" />
+    <cache-path name="reports" path="reports/" />
 </paths>

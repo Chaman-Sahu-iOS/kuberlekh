@@ -4,6 +4,7 @@ import com.chamansahu.kuberlekh.core.categorize.CategoryCatalog
 import com.chamansahu.kuberlekh.core.categorize.InMemoryCategoryRuleStore
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -74,5 +75,28 @@ class CustomCategoryTest {
         again.deleteAllData()
         assertTrue(CategoryCatalog.customCategories.isEmpty())
         assertTrue(rules.customCategories().isEmpty())
+    }
+
+    @Test fun ownCategoriesCanHaveAColourThatSurvivesBackup() {
+        val e = ExpenseEngine()
+        val pets = e.addCategory("Pet care", "home", "#b0478f")!!
+        assertEquals("#B0478F", pets.color)
+        assertEquals("#B0478F", com.chamansahu.kuberlekh.core.categorize.CategoryCatalog.colorOf(pets.id))
+        assertTrue(e.setCategoryColor(pets.id, "#17865A"))
+        assertFalse(e.setCategoryColor(pets.id, "#123456")) // not one of the colours
+        val colours = com.chamansahu.kuberlekh.core.categorize.CategoryCatalog.COLORS
+        assertEquals(30, colours.size)
+        assertEquals(colours.size, colours.toSet().size) // no repeats
+        assertTrue(colours.all { Regex("#[0-9A-F]{6}").matches(it) })
+        assertEquals("#D9831F", colours.first()) // first 12 unchanged, so saved choices still work
+        assertTrue(e.setCategoryColor(pets.id, "#37474F")) // a new one at the end
+        assertTrue(e.setCategoryColor(pets.id, "#17865A"))
+        assertFalse(e.setCategoryColor("food.delivery", "#17865A")) // built-in keeps its group colour
+        val json = com.chamansahu.kuberlekh.core.backup.BackupJson.encode(e.backupData(emptyList(), TestData.T0))
+        val restored = ExpenseEngine()
+        restored.restoreBackup(com.chamansahu.kuberlekh.core.backup.BackupJson.decode(json))
+        assertEquals("#17865A", com.chamansahu.kuberlekh.core.categorize.CategoryCatalog.colorOf(pets.id))
+        assertTrue(restored.setCategoryColor(pets.id, null))
+        assertEquals(null, com.chamansahu.kuberlekh.core.categorize.CategoryCatalog.colorOf(pets.id))
     }
 }

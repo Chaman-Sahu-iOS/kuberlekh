@@ -1,6 +1,6 @@
 # KuberLekh privacy policy
 
-*Last updated: 31 December 2026*
+*Last updated: 1 January 2027*
 
 KuberLekh ("the app") is a personal expense tracker made by Chaman Lal Sahu ("we"). This policy explains what
 the app does with your information. In short: **everything stays on your phone. We never receive, collect,
@@ -43,8 +43,14 @@ they go:
 ## On-device usage log
 
 To help fix problems, the app keeps a usage log on your phone (which screens and features were used, which
-bank sender formats were not recognised). It contains no amounts, names, message text or account numbers,
-never leaves the phone, and you can view, export or clear it in Settings → Analytics & logs.
+bank sender formats were not recognised). It contains no amounts, names, message text or account numbers, is
+kept for 3 months, and you can view, export or clear it in Settings → Analytics & logs. If you tap **Send
+report**, the app prepares this log as a file and opens the share sheet with our email filled in; it is sent
+only if you send it.
+
+Test versions given to testers (not the Play Store version) can also, if the tester turns it on, save masked
+copies of payment app notifications (numbers, phone numbers and emails hidden) so the app can learn new
+formats. Testers share them only by tapping Share samples.
 
 ## Keeping and deleting your data
 

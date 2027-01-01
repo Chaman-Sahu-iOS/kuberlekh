@@ -92,10 +92,10 @@ fun BackupSection(state: AppState) {
         // Daily automatic backup to a folder: the safety net for a lost phone, an uninstall or a bug.
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Automatic daily backup", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                Text("Automatic backup", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                 Text(
                     if (autoOn) "On · " + (if (autoLast > 0) "last ${com.chamansahu.kuberlekh.ui.dayOf(autoLast)}" else "first backup running")
-                    else "Recommended. Saves a locked backup to a folder you pick (Google Drive, Downloads…) once a day, when you open the app.",
+                    else "Recommended. Saves a locked backup to a folder you pick (Google Drive, Downloads…) when you open the app: daily, every 3 days or weekly.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -103,7 +103,15 @@ fun BackupSection(state: AppState) {
             Switch(checked = autoOn, onCheckedChange = { on -> if (on) askAutoPassword = true else state.turnOffAutoBackup() }, enabled = busy == null)
         }
         autoProblem?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error) }
-        if (autoOn) TextButton(onClick = { state.backupNow(force = true) }, enabled = busy == null) { Text("Back up now") }
+        if (autoOn) {
+            val every = remember(state.version) { state.autoBackupEveryDays() }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(1 to "Daily", 3 to "Every 3 days", 7 to "Weekly").forEach { (d, label) ->
+                    androidx.compose.material3.FilterChip(selected = every == d, onClick = { state.setAutoBackupEveryDays(d) }, label = { Text(label) })
+                }
+            }
+            TextButton(onClick = { state.backupNow(force = true) }, enabled = busy == null) { Text("Back up now") }
+        }
         val last = remember(state.version, busy) { state.lastBackupAt() }
         Text(
             if (last == null) "Last backup: never" else "Last backup: ${com.chamansahu.kuberlekh.ui.dayOf(last)}",

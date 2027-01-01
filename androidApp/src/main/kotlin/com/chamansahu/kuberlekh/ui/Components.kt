@@ -49,9 +49,9 @@ fun SectionCard(
 }
 
 @Composable
-fun MerchantAvatar(name: String, group: String, size: Int = 36) {
+fun MerchantAvatar(name: String, group: String, size: Int = 36, color: Color? = null) {
     Box(
-        Modifier.size(size.dp).background(AppColors.group(group), RoundedCornerShape(10.dp)),
+        Modifier.size(size.dp).background(color ?: AppColors.group(group), RoundedCornerShape(10.dp)),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -73,7 +73,7 @@ fun TransactionRow(t: Transaction, subtitle: String, modifier: Modifier = Modifi
     val group = CategoryCatalog.groupOf(t.categoryId)
     val name = prettyMerchant(t.merchant)
     Row(modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        MerchantAvatar(name, group)
+        MerchantAvatar(name, group, color = AppColors.category(t.categoryId))
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -77,6 +77,8 @@ private val homeSteps = listOf(
         "Every entry by day, with search and filters. Review cards sit on top. Tap any entry to fix it."),
     CoachStep("tab.add", "Add",
         "Cash or money received: type the amount, or say “120 chai” or “500 mila Papa se”. Pick Yesterday for older ones."),
+    CoachStep("tab.split", "Split",
+        "Split a bill with friends: tap \"Split this spend\" on any spend, only your share counts. Settle up, send a summary, or sync with their KuberLekh, no internet needed."),
     CoachStep("tab.insights", "Insights", "Where your money went: categories, payees, how you paid, month by month."),
     CoachStep("home.me", "Me", "Settings: bank SMS, backups, app lock, daily reminder, your categories and analytics."),
 )

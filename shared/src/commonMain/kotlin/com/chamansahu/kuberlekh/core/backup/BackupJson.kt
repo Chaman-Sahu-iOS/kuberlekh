@@ -45,7 +45,7 @@ object BackupJson {
         put("categoryRules", JsonObject(d.categoryRules.mapValues { JsonPrimitive(it.value) }))
         put("payeeNames", JsonObject(d.payeeNames.mapValues { JsonPrimitive(it.value) }))
         put("customCategories", buildJsonArray {
-            d.customCategories.forEach { c -> add(buildJsonObject { put("id", c.id); put("name", c.short); put("group", c.group) }) }
+            d.customCategories.forEach { c -> add(buildJsonObject { put("id", c.id); put("name", c.short); put("group", c.group); c.color?.let { put("color", it) } }) }
         })
         put("ownerNames", JsonArray(d.ownerNames.map { JsonPrimitive(it) }))
         put("deletedEventIds", JsonArray(d.deletedEventIds.map { JsonPrimitive(it) }))
@@ -83,7 +83,7 @@ object BackupJson {
                     val id = o.str("id") ?: return@mapNotNull null
                     val name = o.str("name") ?: return@mapNotNull null
                     if (!CategoryCatalog.isCustom(id)) return@mapNotNull null
-                    CategoryCatalog.customInfo(id, CategoryCatalog.cleanName(name).take(CategoryCatalog.MAX_NAME_LENGTH), o.str("group") ?: "other")
+                    CategoryCatalog.customInfo(id, CategoryCatalog.cleanName(name).take(CategoryCatalog.MAX_NAME_LENGTH), o.str("group") ?: "other", o.str("color"))
                 }.take(CategoryCatalog.MAX_CUSTOM),
                 ownerNames = root.arr("ownerNames").mapNotNull { (it as? JsonPrimitive)?.contentOrNullSafe() },
                 deletedEventIds = root.arr("deletedEventIds").mapNotNull { (it as? JsonPrimitive)?.contentOrNullSafe() },

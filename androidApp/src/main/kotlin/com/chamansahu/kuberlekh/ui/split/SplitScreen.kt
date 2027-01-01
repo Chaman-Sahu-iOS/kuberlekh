@@ -71,6 +71,10 @@ fun SplitScreen(state: AppState, contentPadding: PaddingValues, onOpenTxn: (Stri
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text("Split with friends", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
+        val showTip = remember(version) { state.tipVisible(com.chamansahu.kuberlekh.ui.tour.Tour.Tip.SPLIT) }
+        if (showTip) com.chamansahu.kuberlekh.ui.tour.TipCard(com.chamansahu.kuberlekh.ui.tour.Tour.Tip.SPLIT) {
+            state.dismissTip(com.chamansahu.kuberlekh.ui.tour.Tour.Tip.SPLIT)
+        }
         Text(
             "Works without internet. Split any spend from its page; your share is what counts in your totals.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -156,7 +160,7 @@ private fun SettleQuestionCard(state: AppState, q: UiSettleQuestion) {
     SectionCard(container = MaterialTheme.colorScheme.secondaryContainer) {
         Text(q.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
         Text(
-            if (q.theyPaid) "Is this someone paying you back?" else "Is this you paying someone back?",
+            (if (q.theyPaid) "Is this someone paying you back? " else "Is this you paying someone back? ") + q.hint,
             style = MaterialTheme.typography.bodySmall,
         )
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -38,6 +38,7 @@ struct SplitView: View {
     }
 
     @ViewBuilder private func content(_ data: UiPeople) -> some View {
+        Section { TipCard(.split).listRowInsets(EdgeInsets()).listRowBackground(Color.clear) }
         Section {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
@@ -119,12 +120,13 @@ private struct SettleQuestionRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(q.title).font(.subheadline.weight(.bold))
-            Text(q.theyPaid ? "Is this someone paying you back?" : "Is this you paying someone back?").font(.footnote)
+            Text((q.theyPaid ? "Is this someone paying you back? " : "Is this you paying someone back? ") + q.hint).font(.footnote)
             FlowLayout {
                 ForEach(q.people, id: \.key) { o in
                     Button(o.label) {
                         let pay = q.paymentId, person = o.key
                         model.perform { _ = $0.split.settleWithPayment(paymentId: pay, personId: person, nowMillis: AppModel.now) }
+                        model.offerSend([person])
                     }
                     .buttonStyle(.borderedProminent)
                 }
@@ -339,7 +341,7 @@ struct PaidForMeSheet: View {
             $0.split.addPaidForMe(personId: pid, amountText: amt, what: w, categoryId: "",
                                   occurredAtMillis: AppModel.now, nowMillis: AppModel.now)
         } ?? false
-        if ok { dismiss() } else { problem = "Pick who paid and enter the amount." }
+        if ok { dismiss(); model.offerSend([pid]) } else { problem = "Pick who paid and enter the amount." }
     }
 }
 
@@ -384,7 +386,7 @@ struct SettleSheet: View {
         saving = true
         let pid = d.person.id, amt = amount, theyPaid = d.theyOwe
         let p = await model.change { $0.split.settle(personId: pid, amountText: amt, theyPaid: theyPaid, nowMillis: AppModel.now) } ?? "Couldn't save. Try again."
-        if p.isEmpty { dismiss() } else { problem = p; saving = false }
+        if p.isEmpty { dismiss(); model.offerSend([pid]) } else { problem = p; saving = false }
     }
 }
 
@@ -515,8 +517,9 @@ struct SplitEditorSheet: View {
         let tid = transactionId
         let chosen = lines.filter(\.selected)
         let ids = chosen.map(\.id), amounts = chosen.map(\.amount)
+        let before = lines.map(\.id) // anyone who was or is in the split
         let p = await model.change { $0.split.save(transactionId: tid, personIds: ids, amountTexts: amounts, nowMillis: AppModel.now) } ?? ""
-        if p.isEmpty { dismiss() } else { problem = p }
+        if p.isEmpty { dismiss(); model.offerSend(before) } else { problem = p }
     }
 }
 
@@ -569,20 +572,6 @@ private struct SyncSection: View {
     private func send() async {
         if let url = await model.splitUpdateFile(d.person.id) { shareURL = ShareItem(url: url) }
     }
-}
-
-private struct ShareItem: Identifiable {
-    let url: URL
-    var id: String { url.path }
-}
-
-/// The system share sheet for a file (AirDrop, WhatsApp, Files…).
-private struct ShareSheet: UIViewControllerRepresentable {
-    let items: [Any]
-    func makeUIViewController(context: Context) -> UIActivityViewController {
-        UIActivityViewController(activityItems: items, applicationActivities: nil)
-    }
-    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }
 
 /// Pairing in one place: this phone shows its code (the friend scans it, then Done), or scan / type

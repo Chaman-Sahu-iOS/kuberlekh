@@ -33,6 +33,8 @@ data class UiSettleQuestion(
     val theyPaid: Boolean,
     /** Who it could be: option per matching person ("Paid back by Rahul"). */
     val people: List<UiOption>,
+    /** Why it's asked: "The name on the payment matches Rahul." / "Same amount as Rahul's share." */
+    val hint: String = "",
 )
 
 data class UiPeople(
@@ -141,13 +143,17 @@ class UiSplit internal constructor(private val engine: ExpenseEngine, private va
         val owe = all.sumOf { (-it.balance.paise).coerceAtLeast(0L) }
         val questions = engine.settleSuggestions(nowMillis).map { s ->
             val day = UiFormat.day(s.payment.occurredAtMillis, ui.offsetMinutes)
+            val payer = s.payment.merchant?.takeIf { it.isNotBlank() }?.let(UiFormat::prettyMerchant)
+            val names = s.people.joinToString(" or ") { it.person.name }
             UiSettleQuestion(
                 paymentId = s.payment.id,
-                title = if (s.theyPaid) "${s.payment.amount.format()} came in on $day" else "${s.payment.amount.format()} paid on $day to ${UiFormat.prettyMerchant(s.payment.merchant)}",
+                title = if (s.theyPaid) "${s.payment.amount.format()} came in on $day" + (payer?.let { " from $it" } ?: "")
+                else "${s.payment.amount.format()} paid on $day" + (payer?.let { " to $it" } ?: ""),
                 amount = s.payment.amount.format(),
                 amountPaise = s.payment.amount.paise,
                 theyPaid = s.theyPaid,
                 people = s.people.map { UiOption(it.person.id, (if (s.theyPaid) "Paid back by " else "Paid back to ") + it.person.name) },
+                hint = if (s.nameMatched) "The name on the payment matches $names." else "Same amount as what's open with $names.",
             )
         }
         return UiPeople(Money(owed).format(), Money(owe).format(), all.map(::person), questions, all.isEmpty())
@@ -227,6 +233,10 @@ class UiSplit internal constructor(private val engine: ExpenseEngine, private va
             isSplit = current.isNotEmpty(),
         )
     }
+
+    /** People among [personIds] whose phone is paired (or being paired): offer "Send update" after a change. */
+    fun pairedAmong(personIds: List<String>): List<UiOption> =
+        engine.people().filter { it.person.id in personIds && it.person.paired }.map { UiOption(it.person.id, it.person.name) }
 
     /** Equal shares for [others] people (the odd paise stay with you), as keypad text. */
     fun equalShares(totalPaise: Long, others: Int): List<String> =

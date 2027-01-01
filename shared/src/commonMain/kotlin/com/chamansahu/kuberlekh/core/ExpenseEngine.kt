@@ -115,13 +115,24 @@ class ExpenseEngine(
      * Makes a category of the user's own ("Pet care", under Home). Returns it, or null if
      * [CategoryCatalog.nameProblem] objects to the name (empty, too long, already exists).
      */
-    fun addCategory(name: String, group: String): CategoryInfo? {
-        log?.info(com.chamansahu.kuberlekh.core.log.Feature.SETTINGS, "category_added")
+    fun addCategory(name: String, group: String, color: String? = null): CategoryInfo? {
+        log?.info(com.chamansahu.kuberlekh.core.log.Feature.SETTINGS, "category_added", if (color != null) "with_color" else "")
         if (CategoryCatalog.nameProblem(name) != null) return null
-        val info = CategoryCatalog.customInfo(CategoryCatalog.CUSTOM_PREFIX + ids.next(), CategoryCatalog.cleanName(name), group)
+        val info = CategoryCatalog.customInfo(CategoryCatalog.CUSTOM_PREFIX + ids.next(), CategoryCatalog.cleanName(name), group, color)
         rules.putCustomCategory(info)
         CategoryCatalog.setCustom(rules.customCategories())
         return info
+    }
+
+    /** Gives one of the user's categories a colour from [CategoryCatalog.COLORS] (null = the group's colour). */
+    fun setCategoryColor(id: String, color: String?): Boolean {
+        val c = rules.customCategories().firstOrNull { it.id == id } ?: return false
+        val updated = CategoryCatalog.customInfo(c.id, c.short, c.group, color)
+        if (color != null && updated.color == null) return false // not one of the colours
+        log?.info(com.chamansahu.kuberlekh.core.log.Feature.SETTINGS, "category_color")
+        rules.putCustomCategory(updated)
+        CategoryCatalog.setCustom(rules.customCategories())
+        return true
     }
 
     /**
@@ -980,11 +991,14 @@ class ExpenseEngine(
         /** True: money in (they paid you). False: money out (you paid them). */
         val theyPaid: Boolean,
         val people: List<PersonBalance>,
+        /** The payer's name on the payment matches the person (else only the amount matched). */
+        val nameMatched: Boolean = false,
     )
 
     /**
-     * Payments of the last 30 days whose amount matches what someone owes you (or you owe them).
-     * Only the amount is compared, so these are questions ("Paid back by Rahul?"), never automatic.
+     * Payments of the last 30 days that look like a settle-up: the payer's name matches someone with an
+     * open balance (any amount up to it), or the amount equals what's open or one share. Always a
+     * question ("Paid back by Rahul?"), never automatic.
      */
     fun settleSuggestions(nowMillis: Long): List<SettleSuggestion> {
         val balances = people().filter { it.balance.paise != 0L }
@@ -1002,16 +1016,22 @@ class ExpenseEngine(
                     t.direction == Direction.DEBIT && t.kind == TxnKind.SPEND && SourceType.MANUAL !in t.sourceTypes -> false
                     else -> return@mapNotNull null
                 }
-                val matches = balances.filter { b ->
-                    if (theyPaid != (b.balance.paise > 0)) return@filter false
+                val sameWay = balances.filter { b -> theyPaid == (b.balance.paise > 0) && t.amount.paise <= kotlin.math.abs(b.balance.paise) }
+                // The payer's name on the payment matches: ask about that person (any amount up to what's open).
+                val byName = sameWay.filter { SplitMath.nameMatches(it.person.name, t.merchant) }
+                // Otherwise the same amount as what's open or as one share.
+                val byAmount = sameWay.filter { b ->
                     val open = kotlin.math.abs(b.balance.paise)
                     t.amount.paise == open || dues.any { d ->
                         d.personId == b.person.id && d.atMillis <= t.occurredAtMillis && kotlin.math.abs(d.amount.paise) == t.amount.paise &&
-                            d.kind == (if (theyPaid) DueKind.SHARE else DueKind.OWE) &&
-                            t.amount.paise <= open
+                            d.kind == (if (theyPaid) DueKind.SHARE else DueKind.OWE)
                     }
                 }
-                if (matches.isEmpty()) null else SettleSuggestion(t, theyPaid, matches)
+                when {
+                    byName.isNotEmpty() -> SettleSuggestion(t, theyPaid, byName, nameMatched = true)
+                    byAmount.isNotEmpty() -> SettleSuggestion(t, theyPaid, byAmount)
+                    else -> null
+                }
             }
             .sortedByDescending { it.payment.occurredAtMillis }
             .toList()
